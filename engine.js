@@ -207,7 +207,7 @@ const MJ = (() => {
 
   // ---------- 対局進行 ----------
   class Game {
-    // o: {length:4|8, reds:bool, resume?, rng?}
+    // o: {length:1|4|8 (1 は誰かが和了したら終わり。流局なら次の局へ), reds:bool, resume?, rng?}
     constructor(o, agents, emit = async () => {}) {
       this.o = o; this.agents = agents; this.emit = emit; this.rng = o.rng || Math.random;
       const r = o.resume;
@@ -218,7 +218,7 @@ const MJ = (() => {
     }
     save() { return { scores: this.scores.slice(), round: this.round, honba: this.honba, sticks: this.sticks, firstDealer: this.firstDealer, length: this.o.length }; }
     get dealer() { return (this.round + this.firstDealer) % 4; }
-    get roundWind() { return 27 + (this.round / 4 | 0); }
+    get roundWind() { return 27 + (this.o.length === 1 ? 0 : this.round / 4 | 0); }
     seatWind(s) { return 27 + (s - this.dealer + 4) % 4; }
     get doraKinds() { return this.dora.slice(0, this.nDora).map(i => doraNext(K(i))); }
     async play() {
@@ -229,7 +229,7 @@ const MJ = (() => {
         else { stay = r.type === 'abort' || r.tenpai[wasDealer]; honba = this.honba + 1; }
         const lastHand = this.round >= this.o.length - 1;
         const top = this.scores.indexOf(Math.max(...this.scores));
-        const over = this.scores.some(p => p < 0) || (lastHand && !stay) || (lastHand && stay && r.type !== 'abort' && top === wasDealer);
+        const over = this.scores.some(p => p < 0) || (this.o.length === 1 ? r.type === 'win' : (lastHand && !stay) || (lastHand && stay && r.type !== 'abort' && top === wasDealer));
         await this.emit('result', { ...r, over, dealer: wasDealer });
         if (!stay) this.round++;
         this.honba = honba;

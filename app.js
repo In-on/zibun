@@ -27,7 +27,8 @@
     return b;
   }
   let cfg = norm(LS.get('cfg')), cfgAt = LS.get('cfgAt', 0), decks = LS.get('decks', []).map(d => ({ ...d, cfg: norm(d.cfg) }));
-  const opts = { length: 4, level: 1, reds: 1, fast: 0, one: 0, sound: 1, ...LS.get('opts', {}) };
+  const opts = { length: 1, level: 1, reds: 1, fast: 0, one: 0, sound: 1, ...LS.get('opts', {}) };
+  if (!opts.v) { opts.v = 2; opts.length = 1; } // 一局戦ができる前の設定は、一局戦に切り替える
   let view = 'home';
 
   // ---------- 牌の画像 ----------
@@ -60,7 +61,7 @@
   const seg = (id, label, list, val) => `<div class="row"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) => `<button data-o="${id}" data-v="${v}" aria-pressed="${String(v) === String(val)}">${t}</button>`).join('')}</div></div>`;
   function drawHome() {
     $('show').innerHTML = '<div class="fan">' + [0, 4, 8, 9, 13, 17, 18, 19, 27, 28, 29, 30, 31, 32, 33, 25, 2, 6, 11, 15, 22, 24, 26, 14].map(kindTile).join('') + '</div>';
-    $('opts').innerHTML = seg('length', '長さ', [[4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds);
+    $('opts').innerHTML = seg('length', '長さ', [[1, '一局戦'], [4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-o]'); if (!b) return;
@@ -87,7 +88,7 @@
     ['混一色', '1種の数牌+字牌', '3翻(鳴き2)'], ['純全帯么九', 'すべての組に1か9', '3翻(鳴き2)'], ['二盃口', '一盃口が2つ(門前)', '3翻'], ['清一色', '1種の数牌だけ', '6翻(鳴き5)'], ['流し満貫', '捨て牌が全部1・9・字牌で流局', '満貫'],
     ['国士無双', '1・9・字牌を全13種', '役満'], ['四暗刻', '自分で引いた刻子4つ', '役満'], ['大三元', '白發中すべて刻子', '役満'], ['字一色', '字牌だけ', '役満'], ['小四喜・大四喜', '風牌4種をそろえる', '役満'], ['緑一色', '索子23468と發だけ', '役満'], ['清老頭', '1・9だけ', '役満'], ['九蓮宝燈', '1種で1112345678999+1枚(門前)', '役満'], ['四槓子', 'カン4回', '役満'], ['天和・地和', '最初のツモで和了', '役満']];
   function showHelp() {
-    sheet(`<h2>役と操作のしかた</h2><h3>操作</h3><p>手牌を1回タップで選び、もう1回タップで捨てます。鳴きや和了ができるときは、手牌の上にボタンが出ます。迷ったら「ヒント」を押すと、おすすめの捨て牌に黄色い印がつきます。</p><h3>ルール</h3><p>25,000点持ち。喰いタン・後付けあり、ダブロンあり、赤ドラは五萬・五筒・五索に1枚ずつ。0点を下回ると終了です。親が和了するか、テンパイで流局すると親が続きます。</p><h3>役</h3><table>${YAKU.map(y => `<tr>${y.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table><button class="big hot" data-a="x">とじる</button>`, closeSheet);
+    sheet(`<h2>役と操作のしかた</h2><h3>操作</h3><p>手牌を1回タップで選び、もう1回タップで捨てます。鳴きや和了ができるときは、手牌の上にボタンが出ます。迷ったら「ヒント」を押すと、おすすめの捨て牌に黄色い印がつきます。</p><h3>ルール</h3><p>一局戦は、誰かがツモかロンをしたら終わりです。流局したときは、和了が出るまで次の局へ進みます。</p><p>25,000点持ち。喰いタン・後付けあり、ダブロンあり、赤ドラは五萬・五筒・五索に1枚ずつ。0点を下回ると終了です。親が和了するか、テンパイで流局すると親が続きます。</p><h3>役</h3><table>${YAKU.map(y => `<tr>${y.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table><button class="big hot" data-a="x">とじる</button>`, closeSheet);
     $('sheet').scrollTop = 0;
   }
 
@@ -357,7 +358,7 @@
     const selK = picked != null ? K(picked) : -1, B = $('board');
     if (!B.querySelector('.seat')) B.innerHTML = '<div class="mid"></div>' + [0, 1, 2, 3].map(s => `<div class="seat s${s}"><div class="river"></div><div class="plate"></div><div class="rs"></div><div class="strip"></div></div>`).join('');
     const wn = '東南西北';
-    setHTML(B.querySelector('.mid'), `<div>${wn[g.round / 4 | 0]}${g.round % 4 + 1}局${g.honba ? `<br><small>${g.honba}本場</small>` : ''}<br><small>残り ${g.live.length}</small></div>`);
+    setHTML(B.querySelector('.mid'), `<div>${g.o.length === 1 ? '一局戦' : `${wn[g.round / 4 | 0]}${g.round % 4 + 1}局`}${g.honba ? `<br><small>${g.honba}本場</small>` : ''}<br><small>残り ${g.live.length}</small></div>`);
     g.P.forEach((p, s) => {
       const E = B.querySelector('.s' + s), riv = p.river.filter(t => !t.called), n = s % 2 ? 6 : 10, rows = s % 2 ? [[], [], []] : [[], []];
       let side = false; // リーチ宣言牌が鳴かれたら次の牌を横向きに
@@ -434,16 +435,20 @@
       for (const [n, w] of d.wins.entries()) {
         const r = w.r, ym = r.yaku[0][1] === '役満', T1 = w.hand.slice().sort((a, b) => a - b).map(i => tile(i)).join('') + '<span class="gap"></span>' + tile(w.id) + (w.melds.length ? '<span class="gap"></span>' + w.melds.map(m => meldHTML(m, w.seat)).join('<span class="gap"></span>') : '');
         const ind = a => a.slice(0, g.nDora).map(i => tile(i)).join('');
-        await wait(`<h2>${NAME[w.seat]}の${w.from === w.seat ? 'ツモ' : 'ロン'}</h2>${w.from !== w.seat ? `<p>${NAME[w.from]}が放銃</p>` : ''}<div class="tiles">${T1}</div><div class="yk">${r.yaku.map(y => `<span>${y[0]}</span><span>${y[1] === '役満' ? '役満' : y[1] + '翻'}</span>`).join('')}</div><p class="pts"><small>${ym ? r.limit : `${r.han}翻${r.han < 5 ? r.fu + '符' : ''} ${r.limit}`}</small>${w.text}</p><div class="tiles" style="--w:20px;align-items:center"><span>ドラ表示</span>${ind(g.dora)}${w.riichi ? `<span>裏</span>${ind(g.ura)}` : ''}</div>${n === d.wins.length - 1 ? scoreRows(g, d) : ''}<button class="big hot" data-a="x">${d.over ? '結果を見る' : '次へ'}</button>`, g);
+        const fin = n === d.wins.length - 1 && d.over && g.o.length === 1;
+        const a = await wait(`<h2>${NAME[w.seat]}の${w.from === w.seat ? 'ツモ' : 'ロン'}</h2>${w.from !== w.seat ? `<p>${NAME[w.from]}が放銃</p>` : ''}<div class="tiles">${T1}</div><div class="yk">${r.yaku.map(y => `<span>${y[0]}</span><span>${y[1] === '役満' ? '役満' : y[1] + '翻'}</span>`).join('')}</div><p class="pts"><small>${ym ? r.limit : `${r.han}翻${r.han < 5 ? r.fu + '符' : ''} ${r.limit}`}</small>${w.text}</p><div class="tiles" style="--w:20px;align-items:center"><span>ドラ表示</span>${ind(g.dora)}${w.riichi ? `<span>裏</span>${ind(g.ura)}` : ''}</div>${n === d.wins.length - 1 ? scoreRows(g, d) : ''}${fin ? AGAIN : `<button class="big hot" data-a="x">${d.over && n === d.wins.length - 1 ? '結果を見る' : '次へ'}</button>`}`, g);
+        if (fin) g.next = a; // 一局戦は順位の画面をはさまずに終わる
       }
     } else {
       if (d.type === 'draw') d.tenpai.forEach((t, s) => { if (t) open[s] = 1; }); render(); await nap(g, 700);
       await wait(`<h2>${d.name}</h2><p>${d.type === 'abort' ? `${NAME[d.seat]}が流しました。` : d.nagashi.length ? d.nagashi.map(s => NAME[s]).join('と') + 'が達成。' : 'テンパイ: ' + ([0, 1, 2, 3].filter(s => d.tenpai[s]).map(s => NAME[s]).join('、') || 'なし')}</p>${scoreRows(g, d)}<button class="big hot" data-a="x">${d.over ? '結果を見る' : '次へ'}</button>`, g);
     }
   }
+  const AGAIN = '<div class="ends"><button class="big hot" data-a="again">もう一回打つ</button><button class="big" data-a="work">牌をつくり直す</button><button class="big" data-a="home">ホームへ</button></div>';
   async function ending(g, d) {
+    if (g.next) { game = null; return g.next === 'again' ? startGame() : go(g.next); }
     const me = d.order.indexOf(0); if (!me) chime([523, 659, 784, 1046, 1318]);
-    const a = await wait(`<h2>${['1位、おめでとう!', '2位でした', '3位でした', '4位でした'][me]}</h2><div class="tiles" style="--w:34px">${[4, 13, 22, 27, 31, 32, 33].map(kindTile).join('')}</div><div class="sc">${d.order.map((s, i) => `<span>${i + 1}位</span><span>${NAME[s]}</span><span></span><span>${g.scores[s]}</span>`).join('')}</div><button class="big hot" data-a="again">もう一回打つ</button><button class="big" data-a="work">牌をつくり直す</button><button class="big" data-a="home">ホームへ</button>`, g);
+    const a = await wait(`<h2>${['1位、おめでとう!', '2位でした', '3位でした', '4位でした'][me]}</h2><div class="tiles" style="--w:34px">${[4, 13, 22, 27, 31, 32, 33].map(kindTile).join('')}</div><div class="sc">${d.order.map((s, i) => `<span>${i + 1}位</span><span>${NAME[s]}</span><span></span><span>${g.scores[s]}</span>`).join('')}</div>${AGAIN}`, g);
     game = null; if (a === 'again') startGame(); else go(a);
   }
 

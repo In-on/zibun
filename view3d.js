@@ -1,7 +1,7 @@
 // 牌を3Dで鑑賞する部分。Three.js は鑑賞画面を開いたときにだけ読み込む。
 const VIEW3D = (() => {
   const SRC = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/0.169.0/three.module.min.js', 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js'];
-  const T = TILES, D = .8, SPLIT = -.1; // 厚みと、表と裏の境目
+  const T = TILES, D = .8, SPLIT = -.1, BASE = 1.06; // 厚みと、表と裏の境目
   // 質感ごとの見え方: [粗さ, 金属, つや塗り, そのほか]
   const LOOK = {
     gloss: [.3, 0, 1], matte: [.85, 0, 0], bone: [.5, 0, .35], porcelain: [.2, 0, 1], glass: [.06, 0, 1, { transmission: .5 }], metal: [.32, 1, 0],
@@ -12,6 +12,7 @@ const VIEW3D = (() => {
     denim: [.95, 0, 0, { sheen: .7, grain: .7 }], knit: [1, 0, 0, { sheen: 1, grain: 1 }], leather: [.55, 0, .25, { grain: .7 }],
   };
   let G, R, scene, cam, holder, mirror, floor, ringM, light, canvas, onPick, onFail, cfg, mode = 'one', cur = '4', alive = false, raf = 0, queue = [], trash = [], shared = {};
+  let spot, rims = [], amb, drum, led, plate, beam, dust, lit = 0; // 展示台と照明
   let zoom = 1, vx = 0, vy = 0, px = 0, py = 0, idle = 0, goal = null, last = 0, ready = null, turn = 0, fine = 1, slow = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const keep = x => (trash.push(x), x);
@@ -31,12 +32,54 @@ const VIEW3D = (() => {
     box(9, 5, 0, 9, 3, 6); box(2, 9, -8, 1, 4, 7); box(1.4, 8, 8, 2, 2, 8, '#ffe2b8'); box(7, 1.2, 1, 3, 10, 4); box(6, 4, 0, 2, -10, 3, '#cfe0ff'); box(10, 6, 0, -9, 2, .5);
     const pm = new G.PMREMGenerator(R); scene.environment = pm.fromScene(st, .02).texture; pm.dispose();
     light = new G.DirectionalLight('#fff4e2', 1.6); light.position.set(-2.4, 5, 4.2); light.castShadow = true; light.shadow.mapSize.set(1024, 1024); light.shadow.radius = 6; light.shadow.bias = -.0006; light.shadow.normalBias = .02;
-    Object.assign(light.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 14 }); scene.add(light, new G.HemisphereLight('#ffffff', '#8a8078', .7));
-    floor = new G.Mesh(new G.CylinderGeometry(1.3, 1.3, .1, 96), new G.MeshStandardMaterial({ color: '#0a090c', roughness: .2, metalness: 0, envMapIntensity: .22, transparent: true, opacity: .84 })); floor.position.y = -.9; floor.receiveShadow = true;
-    ringM = new G.Mesh(new G.TorusGeometry(1.3, .018, 16, 128), new G.MeshStandardMaterial({ color: '#e6bd55', roughness: .22, metalness: 1 })); ringM.rotation.x = Math.PI / 2; ringM.position.y = -.85; floor.material.envMap = scene.environment;
+    Object.assign(light.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 14 }); amb = new G.HemisphereLight('#ffffff', '#8a8078', .7); scene.add(light, amb);
+    floor = new G.Mesh(new G.CylinderGeometry(BASE, BASE, .1, 96), new G.MeshStandardMaterial({ color: '#0a090c', roughness: .2, metalness: 0, envMapIntensity: .12, transparent: true, opacity: .84 })); floor.position.y = -.9; floor.receiveShadow = true;
+    ringM = new G.Mesh(new G.TorusGeometry(BASE, .016, 16, 128), new G.MeshStandardMaterial({ color: '#e6bd55', roughness: .22, metalness: 1 })); ringM.rotation.x = Math.PI / 2; ringM.position.y = -.85; floor.material.envMap = scene.environment;
     // 映り込みは台の上だけに出す(型抜き用の見えない円)
-    const cut = new G.Mesh(new G.CircleGeometry(1.29, 96), new G.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: G.ReplaceStencilOp })); cut.rotation.x = -Math.PI / 2; cut.position.y = -.85; cut.renderOrder = -2; scene.add(cut); scene.add(floor, ringM);
+    const cut = new G.Mesh(new G.CircleGeometry(BASE - .01, 96), new G.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: G.ReplaceStencilOp })); cut.rotation.x = -Math.PI / 2; cut.position.y = -.85; cut.renderOrder = -2; scene.add(cut); scene.add(floor, ringM); stage();
     bind(); new ResizeObserver(size).observe(canvas.parentNode);
+  }
+
+  // ---------- 展示台 ----------
+  function stage() {
+    const add = (l, x, y, z, ty) => { l.position.set(x, y, z); l.target.position.set(0, ty, 0); scene.add(l, l.target); return l; };
+    // 天井からのスポットライトと、輪郭を光らせる後ろからの2灯
+    spot = add(new G.SpotLight('#ffe9c8', 0, 14, .3, .75, 2), -1.5, 5.6, 4, -.2); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.radius = 7; spot.shadow.bias = -.0006; spot.shadow.normalBias = .02; spot.shadow.camera.near = 2; spot.shadow.camera.far = 12;
+    rims = [add(new G.SpotLight('#a9c8ff', 0, 12, .4, .8, 2), -3.4, 2.2, -3, 0), add(new G.SpotLight('#ffb765', 0, 12, .4, .8, 2), 3.4, 1.8, -2.8, 0)];
+    // 台の胴。上の縁に仕込んだ照明が、下へ向かって薄れる
+    const c = document.createElement('canvas'), g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 128); c.width = 4; c.height = 128; q.addColorStop(0, '#ffcf8a'); q.addColorStop(.12, '#a86f33'); q.addColorStop(.4, '#2c1a0b'); q.addColorStop(.8, '#000000'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); const glow = new G.CanvasTexture(c); glow.colorSpace = G.SRGBColorSpace;
+    drum = new G.Mesh(new G.CylinderGeometry(BASE - .08, BASE - .08, 1.3, 96, 1, true), new G.MeshStandardMaterial({ color: '#15131a', roughness: .6, emissive: '#ffffff', emissiveMap: glow, emissiveIntensity: 0, envMapIntensity: .3 })); drum.position.y = -1.6;
+    led = new G.Mesh(new G.TorusGeometry(BASE - .05, .012, 10, 128), new G.MeshBasicMaterial({ color: '#ffe2ae' })); led.rotation.x = Math.PI / 2; led.position.y = -.962;
+    plate = new G.Mesh(new G.CylinderGeometry(BASE - .06, BASE - .06, .24, 40, 1, true, -.42, .84), new G.MeshStandardMaterial({ roughness: .4, metalness: .5, emissive: '#ffffff', emissiveIntensity: 0 })); plate.position.y = -1.16;
+    // 光の筋(奥の面だけを描くので、牌の絵柄にはかぶらない)
+    beam = new G.Mesh(new G.CylinderGeometry(.22, 1.25, 4.4, 64, 1, true), new G.ShaderMaterial({ transparent: true, depthWrite: false, side: G.BackSide, blending: G.AdditiveBlending, uniforms: { k: { value: 0 } },
+      vertexShader: 'varying vec3 n,v;varying float h;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);h=uv.y;gl_Position=projectionMatrix*p;}',
+      fragmentShader: 'uniform float k;varying vec3 n,v;varying float h;void main(){float e=pow(abs(dot(normalize(n),normalize(v))),2.2);gl_FragColor=vec4(vec3(1.,.86,.64)*k*e*smoothstep(0.,.35,h)*(.25+.75*h),1.);}' })); beam.position.y = 1.35;
+    // 光の中に浮かぶ細かなほこり
+    const d = document.createElement('canvas'), x = d.getContext('2d'), o = x.createRadialGradient(16, 16, 0, 16, 16, 16); d.width = d.height = 32; o.addColorStop(0, '#ffffff'); o.addColorStop(1, '#ffffff00'); x.fillStyle = o; x.fillRect(0, 0, 32, 32);
+    const p = []; for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, b = .75 + Math.random() * .45; p.push(Math.cos(a) * b, Math.random() * 2.6 - .8, Math.sin(a) * b); }
+    const pg = new G.BufferGeometry(); pg.setAttribute('position', new G.Float32BufferAttribute(p, 3)); dust = new G.Points(pg, new G.PointsMaterial({ map: new G.CanvasTexture(d), size: .026, color: '#ffe6bd', transparent: true, opacity: 0, depthWrite: false, blending: G.AdditiveBlending }));
+    scene.add(drum, led, plate, beam, dust);
+  }
+  // 明かりの強さ。鑑賞を始めるとき、ゆっくり点灯する
+  function glowTo(v) {
+    lit = v; const one = mode === 'one', e = one ? v * v * (3 - 2 * v) : 1;
+    spot.intensity = 118 * e; rims[0].intensity = 95 * e; rims[1].intensity = 80 * e; drum.material.emissiveIntensity = .42 * e; plate.material.emissiveIntensity = .55 * e; led.material.color.set('#ffe2ae').multiplyScalar(.15 + 1.6 * e); beam.material.uniforms.k.value = .62 * e; dust.material.opacity = .55 * e;
+    amb.intensity = one ? .15 + .2 * e : .7; scene.environmentIntensity = one ? .3 + .42 * e : 1; scene.backgroundIntensity = .25 + .75 * e;
+  }
+  // 台の正面につける真ちゅうの銘板
+  function nameplate() {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1024; c.height = 256; const q = g.createLinearGradient(0, 0, 1024, 256); [['0', '#b98a3c'], ['.35', '#f0d38c'], ['.6', '#cfa251'], ['1', '#a87a30']].forEach(([o, k]) => q.addColorStop(+o, k)); g.fillStyle = q; g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = '#4a3210'; g.lineWidth = 5; g.strokeRect(18, 18, 988, 220); g.fillStyle = '#4a3210'; for (const x of [46, 978]) { g.beginPath(); g.arc(x, 128, 9, 0, 7); g.fill(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#2a1a05'; const [a, b] = [(cur[0] === 'r' ? '赤' : '') + T.NAMES(parseInt(cur.replace('r', ''))), cfg.name || '']; g.font = '900 112px serif'; g.fillText(a, 512, b ? 98 : 132, 860); if (b) { g.font = '700 58px serif'; g.fillText(b, 512, 188, 860); }
+    plate.material.map = plate.material.emissiveMap = tex(c, 1); plate.material.needsUpdate = true;
+  }
+  // 背景: 1枚のときは壁に落ちる丸い光、全部のときは壁を上から照らす3つの光
+  function wall(one) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), t = cfg.table; c.width = c.height = 512; g.fillStyle = T.mix(t, '#000000', one ? .86 : .74); g.fillRect(0, 0, 512, 512);
+    const pool = (x, y, r, k, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, k + a); q.addColorStop(.5, k + '38'); q.addColorStop(1, k + '00'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); }, warm = T.mix(t, '#ffd9a0', .45);
+    if (one) pool(256, 215, 300, warm, 'a0'); else for (const x of [86, 256, 426]) pool(x, 0, 330, warm, '90');
+    return tex(c, 1);
   }
 
   // ---------- 形 ----------
@@ -95,9 +138,9 @@ const VIEW3D = (() => {
     clear(); if (!cfg) return;
     const ex = (LOOK[cfg.body.mat] || [])[3] || {}, b = ex.fat ? .085 : .045, r = Math.max(b + .005, Math.min(.32, cfg.body.round / 100));
     shared.front = loft(true, r, b); shared.back = loft(false, r, ex.fat ? .07 : .045);
-    const c = document.createElement('canvas'), g = c.getContext('2d'), t = T.mix(cfg.table, '#000000', .45); c.width = 64; c.height = 256; const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, T.mix(t, '#000000', .55)); q.addColorStop(.55, T.mix(t, '#ffffff', .08)); q.addColorStop(1, T.mix(t, '#000000', .75)); g.fillStyle = q; g.fillRect(0, 0, 64, 256); scene.background = tex(c, 1);
     const one = mode === 'one', big = Math.min(900, Math.max(560, Math.round(canvas.clientHeight * R.getPixelRatio() * .7)));
-    shared.backMat = material('back', one ? big : 256, false); floor.visible = ringM.visible = one;
+    shared.backMat = material('back', one ? big : 256, false); for (const x of [floor, ringM, drum, led, plate, beam, dust, spot, ...rims]) x.visible = one; light.visible = !one;
+    scene.background = wall(one); if (one) nameplate(); glowTo(lit);
     if (one) { const m = body(cur, big, true); holder.add(m); const n = m.clone(); n.children.forEach(c => { c.material = keep(c.material.clone()); Object.assign(c.material, { transmission: 0, stencilWrite: true, stencilRef: 1, stencilFunc: G.EqualStencilFunc }); c.castShadow = c.receiveShadow = false; c.renderOrder = -1; }); mirror.add(n); }
     else {
       const far = n => Math.max((n * 1.14 + .3) / cam.aspect, (Math.ceil(34 / n) * 1.52 + .3) / (1 - 128 / Math.max(300, canvas.clientHeight))), cols = [5, 6, 7, 8, 9, 10, 12].reduce((a, b) => far(b) < far(a) ? b : a), rows = Math.ceil(34 / cols); // 画面にいちばん大きく収まる列数
@@ -111,8 +154,8 @@ const VIEW3D = (() => {
     R.setPixelRatio(Math.min(devicePixelRatio || 1, mode === 'one' ? 2.5 : 2) * fine); R.setSize(w, h, false); cam.aspect = w / h; place(); wake();
   }
   function place() {
-    const k = 2 * Math.tan(13 * Math.PI / 180), [w, h] = mode === 'one' ? [1.8, 2.75] : (([a, b]) => [a, b / (1 - 128 / Math.max(300, canvas.clientHeight))])(holder.userData.size || [6, 11]), d = Math.max(w / (k * cam.aspect), h / k) * zoom + (mode === 'one' ? 0 : .5);
-    cam.position.set(0, mode === 'one' ? d * .19 : 0, d * (mode === 'one' ? .98 : 1)); cam.lookAt(0, mode === 'one' ? -.17 : 0, 0); cam.updateProjectionMatrix();
+    const k = 2 * Math.tan(13 * Math.PI / 180), [w, h] = mode === 'one' ? [2.05, 3.1] : (([a, b]) => [a, b / (1 - 128 / Math.max(300, canvas.clientHeight))])(holder.userData.size || [6, 11]), d = Math.max(w / (k * cam.aspect), h / k) * zoom + (mode === 'one' ? 0 : .5);
+    cam.position.set(0, mode === 'one' ? d * .19 : 0, d * (mode === 'one' ? .98 : 1)); cam.lookAt(0, mode === 'one' ? -.3 : 0, 0); cam.updateProjectionMatrix();
   }
 
   // ---------- 動き ----------
@@ -125,9 +168,11 @@ const VIEW3D = (() => {
     for (let i = 0; i < 2 && queue.length; i++) queue.shift()();
     if (goal) { goal.t = Math.min(1, goal.t + dt / 1.5); const t = goal.t, e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; holder.quaternion.slerpQuaternions(goal.from, goal.to, e); if (t === 1) { goal = null; idle = 0; } }
     else { // 重い牌: 指の動き(px, py)を少し遅れて追いかけ、離すとゆっくり止まる
-      if (!ptr.size) idle += dt; const auto = mode === 'one' && !ptr.size && idle > 2.2 && !calm.matches ? .2 * Math.min(1, (idle - 2.2) / 2) : 0, soft = 1 - Math.exp(-dt * 11), cap = v => Math.max(-2.6, Math.min(2.6, v));
-      vx += (cap(px * 3.6) + auto - vx) * soft; vy += (cap(py * 3.6) - vy) * soft; spin(vx * dt, vy * dt); px -= (vx - auto) * dt; py -= vy * dt;
+      if (!ptr.size) idle += dt; const auto = mode === 'one' && !ptr.size && idle > 2.2 && !calm.matches ? .2 * Math.min(1, (idle - 2.2) / 2) : 0, soft = 1 - Math.exp(-dt * 12), cap = v => Math.max(-5.5, Math.min(5.5, v));
+      vx += (cap(px * 4.4) + auto - vx) * soft; vy += (cap(py * 4.4) - vy) * soft; spin(vx * dt, vy * dt); px -= (vx - auto) * dt; py -= vy * dt;
     }
+    if (lit < 1) glowTo(calm.matches ? 1 : Math.min(1, lit + dt / 1.8));
+    if (dust.visible && !calm.matches) dust.rotation.y = now * .00004, dust.position.y = Math.sin(now * .0003) * .08;
     for (const m of holder.children) if (m.userData.born) { const t = Math.min(1, (now - m.userData.born) / 380); m.scale.setScalar(calm.matches ? 1 : 1 - (1 - t) ** 3 * .6); if (t === 1) m.userData.born = 0; }
     if (mode === 'one' && mirror.children[0]) { // 床への映り込み
       mirror.position.y = -1.7; mirror.children[0].quaternion.copy(holder.quaternion);
@@ -142,9 +187,9 @@ const VIEW3D = (() => {
     canvas.addEventListener('pointermove', e => {
       const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
       if (ptr.size === 2) { const [a, b] = [...ptr.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) setZoom(zoom * gap / g); gap = g; return; }
-      const k = Math.PI / Math.max(260, Math.min(canvas.clientWidth, 520)) * (mode === 'one' ? .8 : .55), cap = v => Math.max(-2.2, Math.min(2.2, v)); px = cap(px + dx * k); py = cap(py + dy * k); // ためすぎないので、強くはじいても回り続けない
+      const k = Math.PI / Math.max(260, Math.min(canvas.clientWidth, 520)) * (mode === 'one' ? 1.05 : .72), cap = v => Math.max(-4, Math.min(4, v)); px = cap(px + dx * k); py = cap(py + dy * k); // ためすぎないので、強くはじいても回り続けない
     });
-    const up = e => { if (!ptr.delete(e.pointerId)) return; gap = 0; if (e.type === 'pointerup' && moved < 8 && mode === 'all') { const r = canvas.getBoundingClientRect(), ray = new G.Raycaster(); ray.setFromCamera(new G.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const h = ray.intersectObjects(holder.children, true)[0]; if (h) onPick(h.object.parent.userData.id); } };
+    const up = e => { if (!ptr.delete(e.pointerId)) return; gap = 0; if (!ptr.size && moved > 8) { px += vx * .17; py += vy * .17; } if (e.type === 'pointerup' && moved < 8 && mode === 'all') { const r = canvas.getBoundingClientRect(), ray = new G.Raycaster(); ray.setFromCamera(new G.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const h = ray.intersectObjects(holder.children, true)[0]; if (h) onPick(h.object.parent.userData.id); } };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(e.deltaY * .001)); }, { passive: false });
     canvas.addEventListener('keydown', e => { const m = { ArrowLeft: [-.2, 0], ArrowRight: [.2, 0], ArrowUp: [0, -.2], ArrowDown: [0, .2] }[e.key]; if (m) { e.preventDefault(); goal = null; idle = 0; px += m[0] * 1.5; py += m[1] * 1.5; } });
@@ -155,9 +200,9 @@ const VIEW3D = (() => {
 
   return {
     // 初回だけ準備に時間がかかる。失敗したら例外を投げる
-    async open(cv, conf, opt) { onPick = opt.pick; onFail = opt.fail; cfg = conf; mode = opt.mode; cur = opt.id; const my = ++turn; ready ||= init(cv).catch(e => { ready = null; R = null; throw e; }); await ready; if (my !== turn) return; alive = true; zoom = 1; size(); build(); holder.quaternion.copy(front()); vx = vy = px = py = 0; goal = null; },
+    async open(cv, conf, opt) { onPick = opt.pick; onFail = opt.fail; cfg = conf; mode = opt.mode; cur = opt.id; const my = ++turn; ready ||= init(cv).catch(e => { ready = null; R = null; throw e; }); await ready; if (my !== turn) return; alive = true; zoom = 1; lit = 0; size(); build(); holder.quaternion.copy(front()); vx = vy = px = py = 0; goal = null; },
     show(id) { cur = id; if (alive && mode === 'one') build(); },
-    mode(m, id) { if (id) cur = id; mode = m; if (!alive) return; zoom = 1; size(); build(); holder.quaternion.copy(front()); goal = null; vx = vy = px = py = 0; },
+    mode(m, id) { if (id) cur = id; mode = m; if (!alive) return; zoom = 1; lit = 0; size(); build(); holder.quaternion.copy(front()); goal = null; vx = vy = px = py = 0; },
     face(back) { if (!alive) return; const q = front(); if (back) q.premultiply(new G.Quaternion().setFromAxisAngle(new G.Vector3(0, 1, 0), Math.PI)); goal = { from: holder.quaternion.clone(), to: q, t: 0 }; vx = vy = px = py = 0; },
     close() { turn++; alive = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (R) clear(); ptr.clear(); },
     get busy() { return queue.length; },

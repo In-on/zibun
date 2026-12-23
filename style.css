@@ -148,6 +148,8 @@ body.rot{position:fixed;top:0;transform:rotate(90deg);transform-origin:0 0}
 #sheet p{margin:6px 0}
 #sheet .big{width:100%;margin-top:12px;background:#efedf2;box-shadow:none;min-height:52px;font-size:17px}
 #sheet .big.hot{background:var(--hot)}
+.ends{display:flex;gap:8px;position:sticky;bottom:-20px;margin:0 -18px -20px;padding:0 18px 14px;background:#fff}
+#sheet .ends .big{flex:1;font-size:15px;padding:0 6px}
 #sheet .tiles{--w:clamp(20px,5.6vw,27px);margin:8px 0 12px;align-items:flex-end}
 #sheet .tiles .gap{width:6px}#sheet .tiles span:not(.gap){margin:0 6px;font-size:14px}
 #sheet input[type=text]{width:100%;font:inherit;padding:11px 12px;border-radius:12px;border:2px solid #cbc7d2}
