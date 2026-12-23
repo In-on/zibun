@@ -53,7 +53,7 @@
   function go(v) {
     if (view === 'work' && v !== 'work') { applyDeck(); pushCurrent(); }
     view = v; document.body.dataset.view = v;
-    if (v === 'home') drawHome(); if (v === 'work') drawWork(); if (v === 'game') { layout(); render(); }
+    if (v === 'home') drawHome(); if (v === 'work') drawWork(); if (v === 'gallery') openGallery(); else VIEW3D.close(); if (v === 'game') { layout(); render(); }
   }
 
   // ---------- ホーム ----------
@@ -61,7 +61,6 @@
   function drawHome() {
     $('show').innerHTML = '<div class="fan">' + [0, 4, 8, 9, 13, 17, 18, 19, 27, 28, 29, 30, 31, 32, 33, 25, 2, 6, 11, 15, 22, 24, 26, 14].map(kindTile).join('') + '</div>';
     $('opts').innerHTML = seg('length', '長さ', [[4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds);
-    $('resume').hidden = !(game || LS.get('game')); $('resume').textContent = game ? '対局にもどる' : 'つづきから';
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-o]'); if (!b) return;
@@ -71,10 +70,10 @@
   });
   $('start').onclick = () => {
     if (!game && !LS.get('game')) return startGame();
-    sheet(`<h2>新しく始めますか?</h2><p>途中の対局は消えます。</p><button class="big hot" data-a="yes">新しく始める</button><button class="big" data-a="no">やめる</button>`, a => { closeSheet(); if (a === 'yes') startGame(); });
+    sheet(`<h2>途中の対局があります</h2><button class="big hot" data-a="on">途中から打つ</button><button class="big" data-a="yes">新しく始める</button><button class="big" data-a="no">やめる</button>`, a => { closeSheet(); if (a === 'yes') startGame(); if (a === 'on') game ? go('game') : startGame(LS.get('game')); });
   };
-  $('resume').onclick = () => game ? go('game') : startGame(LS.get('game'));
   $('toWork').onclick = () => go('work');
+  $('toView').onclick = () => { shown = null; go('gallery'); };
   $('help').onclick = showHelp;
 
   // ---------- シート ----------
@@ -162,11 +161,15 @@
         for (const v of f.col) { const b = document.createElement('button'); b.style.background = v; b.setAttribute('aria-label', '色 ' + v); b.setAttribute('aria-pressed', v === cur); b.onclick = () => change(() => write(cfg, f, v)); row.append(b); }
         row.prepend(lab); check(); box.append(warn);
       } else {
-        row.className = 'sw'; const list = f.key === 'index' ? [[0, 'なし'], [1, 'あり']] : L[f.g][f.key];
-        for (const [v, t] of list.map(x => f.key === 'font' ? [x[0], x[1]] : x)) {
-          const b = document.createElement('button'), conf = write(copy(cfg), f, v), k = sel != null && f.g !== 'body' ? sel : f.k;
-          b.append(canvas(conf, k, 56), t); b.setAttribute('aria-pressed', v === cur); b.onclick = () => change(() => write(cfg, f, v)); row.append(b);
-        }
+        const list = f.key === 'index' ? [[0, 'なし'], [1, 'あり']] : L[f.g][f.key], groups = f.key === 'mat' ? T.MATGROUPS.map(([t, m]) => [t, m.map(x => list.find(y => y[0] === x))]) : [['', list]];
+        row.remove();
+        groups.forEach(([title, items], i) => {
+          const r = document.createElement('div'); r.className = 'sw'; r.dataset.f = id + i; if (title) { const h = document.createElement('h4'); h.textContent = title; box.append(h); } box.append(r);
+          for (const [v, t] of items) {
+            const b = document.createElement('button'), conf = write(copy(cfg), f, v), k = sel != null && f.g !== 'body' ? sel : f.k;
+            b.append(canvas(conf, k, 56), t); b.setAttribute('aria-pressed', v === cur); b.onclick = () => change(() => write(cfg, f, v)); r.append(b);
+          }
+        });
       }
     }
     if (keepScroll) { P.scrollTop = top; P.querySelectorAll('[data-f]').forEach(e => e.scrollLeft = xs[e.dataset.f] || 0); } else P.scrollTop = 0;
@@ -181,7 +184,7 @@
     };
     const sec = (title, list) => { const f = document.createElement('div'); f.className = 'f'; const h = document.createElement('h3'); h.textContent = title; const g = document.createElement('div'); g.className = 'decks'; g.append(...list); f.append(h, g); P.append(f); };
     if (decks.length) sec('保存した牌', decks.map(d => card(d, d.cfg, true)));
-    sec('ひな形', T.PRESETS.map(p => card(null, norm(p))));
+    for (const t of ['定番', ...T.MATGROUPS.slice(1).map(m => m[0])]) sec(t, T.PRESETS.filter(p => (p.group || '定番') === t).map(p => card(null, norm(p))));
   }
   function drawWork() {
     $('tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${t.label}</button>`).join('');
@@ -210,9 +213,45 @@
         cfg.name = $('dName').value.trim().slice(0, 16) || 'じぶんの牌'; const at = Date.now(), old = decks.find(d => d.cfg.name === cfg.name);
         const d = { id: old?.id || 'd' + at.toString(36) + Math.random().toString(36).slice(2, 6), at, cfg: copy(cfg) };
         decks = [d, ...decks.filter(x => x !== old)]; LS.set('decks', decks); saveCfg(); cloudSet(d); tab = 'deck'; sel = null; drawWork();
+        return sheet(`<h2>「${esc(cfg.name)}」を保存しました</h2><button class="big hot" data-a="see">3Dで鑑賞する</button><button class="big" data-a="play">この牌で打つ</button><button class="big" data-a="x">続けて作る</button>`, b => { closeSheet(); if (b === 'see') { shown = d.id; go('gallery'); } if (b === 'play') { go('home'); $('start').click(); } });
       } closeSheet();
     });
   };
+
+  // ---------- 鑑賞 ----------
+  // shown: 見ている保存牌の id('' は保存していない今の牌)
+  let shown = null, gId = '4', gMode = 'one';
+  const PICK = [...Array(34).keys()].flatMap(k => reds.includes(k) ? [String(k), 'r' + k] : [String(k)]);
+  const shelfList = () => [...(decks.some(d => JSON.stringify(d.cfg) === JSON.stringify(cfg)) ? [] : [{ id: '', cfg }]), ...decks];
+  const shownDeck = () => { const l = shelfList(); return l.find(d => d.id === shown) || l.find(d => JSON.stringify(d.cfg) === JSON.stringify(cfg)) || l[0]; };
+  function openGallery() { drawGallery(); show3D(); }
+  function show3D() {
+    const c = shownDeck().cfg; $('gMsg').textContent = '3Dの牌を用意しています…';
+    const fail = () => { $('gMsg').textContent = '3Dを表示できませんでした。通信できる場所で開き直すか、別のブラウザで試してください。'; };
+    VIEW3D.open($('g3'), c, { id: gId, mode: gMode, fail, pick: id => { gId = id; setMode('one'); } }).then(() => { if (view === 'gallery') $('gMsg').textContent = ''; else VIEW3D.close(); }, fail);
+  }
+  function setMode(m) { gMode = m; VIEW3D.mode(m, gId); drawGallery(); }
+  function drawGallery() {
+    const now = shownDeck(), c = now.cfg; $('gName').textContent = c.name; $('gTile').textContent = gMode === 'one' ? (gId[0] === 'r' ? '赤' : '') + T.NAMES(parseInt(gId.replace('r', ''))) : '';
+    $('gMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === gMode));
+    const P = $('gPick'), x = P.scrollLeft; P.textContent = ''; P.style.setProperty('--r', c.body.round / 100);
+    for (const id of PICK) { const b = document.createElement('button'), k = parseInt(id.replace('r', '')); b.append(canvas(c, k, 34, id[0] === 'r')); b.setAttribute('aria-label', (id[0] === 'r' ? '赤' : '') + T.NAMES(k)); b.setAttribute('aria-pressed', gMode === 'one' && id === gId); b.onclick = () => { gId = id; gMode === 'one' ? VIEW3D.show(id) : VIEW3D.mode(gMode = 'one', id); P.querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', y === b)); drawLabel(); }; P.append(b); }
+    P.scrollLeft = x;
+    const S = $('shelf'), y = S.scrollLeft; S.textContent = '';
+    for (const d of shelfList()) {
+      const b = document.createElement('button'), m = document.createElement('span'); m.className = 'mini'; m.style.setProperty('--r', d.cfg.body.round / 100); [4, 13, 22, 27, 33].forEach(k => m.append(canvas(d.cfg, k, 26)));
+      b.append(m, d.id ? d.cfg.name : `今の牌(${d.cfg.name})`); b.style.background = T.contrast(d.cfg.table, '#ffffff') < 4 ? darkTable(d.cfg.table) : d.cfg.table; b.setAttribute('aria-pressed', d === now || d.id === now.id); b.onclick = () => { shown = d.id; drawGallery(); show3D(); }; S.append(b);
+    }
+    if (!decks.length) { const p = document.createElement('p'); p.textContent = '「麻雀牌を作る」で保存した牌が、ここに並びます。'; S.append(p); }
+    S.scrollLeft = y;
+  }
+  function drawLabel() { $('gTile').textContent = (gId[0] === 'r' ? '赤' : '') + T.NAMES(parseInt(gId.replace('r', ''))); $('gMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === gMode)); }
+  const wear = () => { const c = shownDeck().cfg; if (JSON.stringify(c) !== JSON.stringify(cfg)) { remember(); cfg = copy(c); saveCfg(); applyDeck(); pushCurrent(); } };
+  $('gMode').onclick = e => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== gMode) setMode(b.dataset.m); };
+  $('gFront').onclick = () => VIEW3D.face(false); $('gRear').onclick = () => VIEW3D.face(true);
+  $('gBack').onclick = () => go('home');
+  $('gEdit').onclick = () => { wear(); go('work'); };
+  $('gPlay').onclick = () => { wear(); go('home'); $('start').click(); };
 
   // ---------- 端末をまたぐ保存(使えるときだけ) ----------
   let col = null;
@@ -389,6 +428,6 @@
   const fl = document.createElement('link'); fl.rel = 'stylesheet'; fl.href = T.fontURL;
   fl.onload = async () => { await Promise.allSettled([...T.FONTS.map(f => document.fonts.load(`${f[2]} 40px "${f[0]}"`, T.TEXT)), document.fonts.load('900 17px "Zen Kaku Gothic New"', '123456789ESWNPFC')]); T.fontMetric.clear(); applyDeck(); if (view === 'work') drawWork(); };
   document.head.append(fl); cloud();
-  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ view })); const boot = d => { if (d?.view === 'work') go('work'); if (d?.view === 'game' && LS.get('game')) startGame(LS.get('game')); }; hot?.ready ? hot.ready(boot) : boot(hot?.data);
+  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ view })); const boot = d => { if (d?.view === 'work' || d?.view === 'gallery') go(d.view); if (d?.view === 'game' && LS.get('game')) startGame(LS.get('game')); }; hot?.ready ? hot.ready(boot) : boot(hot?.data);
   if (location.hostname === 'localhost') window.__t = { get game() { return game; }, get ask() { return ask; }, answer, opts, get cfg() { return cfg; } };
 }

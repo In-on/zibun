@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>じぶん牌 麻雀</title>
-<meta name="claude:search" content="スマホで遊べる4人打ちのリーチ麻雀ゲーム。牌の質感、筒子や索子の絵柄、文字のフォント、色を自由に組み合わせて自分だけの麻雀牌を作り、その牌でCPU3人と対局する。牌デザイン工房と対局卓がひとつになったアプリ。Riichi mahjong with a custom tile designer.">
+<title>カスタム麻雀</title>
+<meta name="claude:search" content="スマホで遊べる4人打ちのリーチ麻雀ゲーム。牌の質感、筒子や索子の絵柄、文字のフォント、色を自由に組み合わせて自分だけの麻雀牌を作り、その牌でCPU3人と対局する。保存した牌は3Dで回して鑑賞できる。Riichi mahjong with a custom tile designer and a 3D tile viewer.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -13,12 +13,12 @@
 
 <main id="home">
   <claude-header></claude-header>
-  <div class="title"><h1>じぶん牌</h1><p>牌をつくって、その牌で打つ麻雀</p></div>
+  <div class="title"><h1>カスタム麻雀</h1><p>牌をつくって、その牌で打つ麻雀</p></div>
   <div id="show" aria-hidden="true"></div>
   <div class="menu">
-    <button id="resume" class="big" hidden>つづきから</button>
-    <button id="start" class="big hot">対局する</button>
-    <button id="toWork" class="big">牌をつくる</button>
+    <button id="toWork" class="big hot">麻雀牌を作る</button>
+    <button id="toView" class="big">麻雀牌を鑑賞する</button>
+    <button id="start" class="big">対局する</button>
     <div class="opts" id="opts"></div>
     <button id="help" class="link">役と操作のしかた</button>
   </div>
@@ -35,6 +35,24 @@
   <div id="stage"><div id="prev"></div><p id="scope"></p></div>
   <nav id="tabs"></nav>
   <div id="panel"></div>
+</main>
+
+<main id="gallery">
+  <header>
+    <button id="gBack" class="ic">もどる</button>
+    <strong id="gName"></strong>
+    <button id="gEdit" class="ic">作り直す</button>
+    <button id="gPlay" class="ic hot">この牌で打つ</button>
+  </header>
+  <div id="stand">
+    <canvas id="g3" tabindex="0" role="img" aria-label="3Dの麻雀牌。指でなぞると回ります"></canvas>
+    <p id="gMsg" role="status"></p>
+    <strong id="gTile"></strong>
+    <div class="seg" id="gMode" role="group" aria-label="見かた"><button data-m="one">1枚</button><button data-m="all">全部</button></div>
+    <div class="turn"><button id="gFront" class="ic">表</button><button id="gRear" class="ic">裏</button></div>
+  </div>
+  <div id="gPick"></div>
+  <div id="shelf"></div>
 </main>
 
 <main id="game">
@@ -55,6 +73,7 @@
 
 <script src="engine.js"></script>
 <script src="tiles.js"></script>
+<script src="view3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
