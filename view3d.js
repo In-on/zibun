@@ -12,7 +12,7 @@ const VIEW3D = (() => {
     denim: [.95, 0, 0, { sheen: .7, grain: .7 }], knit: [1, 0, 0, { sheen: 1, grain: 1 }], leather: [.55, 0, .25, { grain: .7 }],
   };
   let G, R, scene, cam, holder, mirror, floor, ringM, light, canvas, onPick, onFail, cfg, mode = 'one', cur = '4', alive = false, raf = 0, queue = [], trash = [], shared = {};
-  let zoom = 1, vx = 0, vy = 0, idle = 0, goal = null, last = 0, ready = null, turn = 0, fine = 1, slow = 0;
+  let zoom = 1, vx = 0, vy = 0, px = 0, py = 0, idle = 0, goal = null, last = 0, ready = null, turn = 0, fine = 1, slow = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const keep = x => (trash.push(x), x);
 
@@ -123,8 +123,11 @@ const VIEW3D = (() => {
     // 動きが遅い端末では、解像度を少しずつ下げる
     if (!queue.length) { slow = dt > .036 ? slow + 1 : Math.max(0, slow - 1); if (slow > 40 && fine > .5) { fine *= .8; slow = 0; size(); } }
     for (let i = 0; i < 2 && queue.length; i++) queue.shift()();
-    if (goal) { holder.quaternion.slerp(goal, 1 - Math.exp(-dt * 7)); if (holder.quaternion.angleTo(goal) < .004) { holder.quaternion.copy(goal); goal = null; idle = 0; } }
-    else if (!ptr.size) { spin(vx * dt, vy * dt); const f = Math.exp(-dt * 2.6); vx *= f; vy *= f; idle += dt; if (mode === 'one' && idle > 1.6 && !calm.matches) spin(.42 * dt * Math.min(1, idle - 1.6), 0); }
+    if (goal) { goal.t = Math.min(1, goal.t + dt / 1.5); const t = goal.t, e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; holder.quaternion.slerpQuaternions(goal.from, goal.to, e); if (t === 1) { goal = null; idle = 0; } }
+    else { // 重い牌: 指の動き(px, py)を少し遅れて追いかけ、離すとゆっくり止まる
+      if (!ptr.size) idle += dt; const auto = mode === 'one' && !ptr.size && idle > 2.2 && !calm.matches ? .2 * Math.min(1, (idle - 2.2) / 2) : 0, soft = 1 - Math.exp(-dt * 11), cap = v => Math.max(-2.6, Math.min(2.6, v));
+      vx += (cap(px * 3.6) + auto - vx) * soft; vy += (cap(py * 3.6) - vy) * soft; spin(vx * dt, vy * dt); px -= (vx - auto) * dt; py -= vy * dt;
+    }
     for (const m of holder.children) if (m.userData.born) { const t = Math.min(1, (now - m.userData.born) / 380); m.scale.setScalar(calm.matches ? 1 : 1 - (1 - t) ** 3 * .6); if (t === 1) m.userData.born = 0; }
     if (mode === 'one' && mirror.children[0]) { // 床への映り込み
       mirror.position.y = -1.7; mirror.children[0].quaternion.copy(holder.quaternion);
@@ -134,17 +137,17 @@ const VIEW3D = (() => {
   function wake() { if (alive && !raf) raf = requestAnimationFrame(frame); }
   const ptr = new Map();
   function bind() {
-    let moved = 0, gap = 0, t0 = 0;
-    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; goal = null; vx = vy = 0; idle = 0; gap = 0; });
+    let moved = 0, gap = 0;
+    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; goal = null; px *= .3; py *= .3; idle = 0; gap = 0; });
     canvas.addEventListener('pointermove', e => {
       const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
       if (ptr.size === 2) { const [a, b] = [...ptr.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) setZoom(zoom * gap / g); gap = g; return; }
-      const k = Math.PI / Math.max(260, Math.min(canvas.clientWidth, 520)) * (mode === 'one' ? 1.15 : .8), dt = Math.max(.008, (e.timeStamp - t0) / 1000); t0 = e.timeStamp; spin(dx * k, dy * k); vx = vx * .5 + dx * k / dt * .5; vy = vy * .5 + dy * k / dt * .5; vx = Math.max(-14, Math.min(14, vx)); vy = Math.max(-14, Math.min(14, vy));
+      const k = Math.PI / Math.max(260, Math.min(canvas.clientWidth, 520)) * (mode === 'one' ? .8 : .55), cap = v => Math.max(-2.2, Math.min(2.2, v)); px = cap(px + dx * k); py = cap(py + dy * k); // ためすぎないので、強くはじいても回り続けない
     });
-    const up = e => { if (!ptr.delete(e.pointerId)) return; gap = 0; if (e.timeStamp - t0 > 90) vx = vy = 0; if (e.type === 'pointerup' && moved < 8 && mode === 'all') { const r = canvas.getBoundingClientRect(), ray = new G.Raycaster(); ray.setFromCamera(new G.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const h = ray.intersectObjects(holder.children, true)[0]; if (h) onPick(h.object.parent.userData.id); } };
+    const up = e => { if (!ptr.delete(e.pointerId)) return; gap = 0; if (e.type === 'pointerup' && moved < 8 && mode === 'all') { const r = canvas.getBoundingClientRect(), ray = new G.Raycaster(); ray.setFromCamera(new G.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const h = ray.intersectObjects(holder.children, true)[0]; if (h) onPick(h.object.parent.userData.id); } };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(e.deltaY * .001)); }, { passive: false });
-    canvas.addEventListener('keydown', e => { const m = { ArrowLeft: [-.2, 0], ArrowRight: [.2, 0], ArrowUp: [0, -.2], ArrowDown: [0, .2] }[e.key]; if (m) { e.preventDefault(); goal = null; idle = 0; spin(...m); } });
+    canvas.addEventListener('keydown', e => { const m = { ArrowLeft: [-.2, 0], ArrowRight: [.2, 0], ArrowUp: [0, -.2], ArrowDown: [0, .2] }[e.key]; if (m) { e.preventDefault(); goal = null; idle = 0; px += m[0] * 1.5; py += m[1] * 1.5; } });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); alive = false; onFail(); });
     document.addEventListener('visibilitychange', wake);
   }
@@ -152,10 +155,10 @@ const VIEW3D = (() => {
 
   return {
     // 初回だけ準備に時間がかかる。失敗したら例外を投げる
-    async open(cv, conf, opt) { onPick = opt.pick; onFail = opt.fail; cfg = conf; mode = opt.mode; cur = opt.id; const my = ++turn; ready ||= init(cv).catch(e => { ready = null; R = null; throw e; }); await ready; if (my !== turn) return; alive = true; zoom = 1; size(); build(); holder.quaternion.copy(front()); vx = vy = 0; goal = null; },
+    async open(cv, conf, opt) { onPick = opt.pick; onFail = opt.fail; cfg = conf; mode = opt.mode; cur = opt.id; const my = ++turn; ready ||= init(cv).catch(e => { ready = null; R = null; throw e; }); await ready; if (my !== turn) return; alive = true; zoom = 1; size(); build(); holder.quaternion.copy(front()); vx = vy = px = py = 0; goal = null; },
     show(id) { cur = id; if (alive && mode === 'one') build(); },
-    mode(m, id) { if (id) cur = id; mode = m; if (!alive) return; zoom = 1; size(); build(); holder.quaternion.copy(front()); goal = null; vx = vy = 0; },
-    face(back) { if (!alive) return; const q = front(); if (back) q.premultiply(new G.Quaternion().setFromAxisAngle(new G.Vector3(0, 1, 0), Math.PI)); goal = q; vx = vy = 0; },
+    mode(m, id) { if (id) cur = id; mode = m; if (!alive) return; zoom = 1; size(); build(); holder.quaternion.copy(front()); goal = null; vx = vy = px = py = 0; },
+    face(back) { if (!alive) return; const q = front(); if (back) q.premultiply(new G.Quaternion().setFromAxisAngle(new G.Vector3(0, 1, 0), Math.PI)); goal = { from: holder.quaternion.clone(), to: q, t: 0 }; vx = vy = px = py = 0; },
     close() { turn++; alive = false; if (raf) cancelAnimationFrame(raf); raf = 0; if (R) clear(); ptr.clear(); },
     get busy() { return queue.length; },
   };

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
 <title>カスタム麻雀</title>
 <meta name="claude:search" content="スマホで遊べる4人打ちのリーチ麻雀ゲーム。牌の質感、筒子や索子の絵柄、文字のフォント、色を自由に組み合わせて自分だけの麻雀牌を作り、その牌でCPU3人と対局する。保存した牌は3Dで回して鑑賞できる。Riichi mahjong with a custom tile designer and a 3D tile viewer.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -62,11 +62,11 @@
     <span id="pot"></span>
   </div>
   <div id="board"></div>
-  <div id="mine">
+  <div id="side">
     <div id="info"></div>
     <div id="acts"></div>
-    <div id="hand"></div>
   </div>
+  <div id="mine"><div id="hand"></div><div id="melds"></div></div>
 </main>
 
 <div id="veil" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>

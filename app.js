@@ -52,7 +52,7 @@
 
   function go(v) {
     if (view === 'work' && v !== 'work') { applyDeck(); pushCurrent(); }
-    view = v; document.body.dataset.view = v;
+    view = v; document.body.dataset.view = v; if (v === 'game') wideScreen(); else if (locked) { locked = false; quiet(document.exitFullscreen?.()); } orient();
     if (v === 'home') drawHome(); if (v === 'work') drawWork(); if (v === 'gallery') openGallery(); else VIEW3D.close(); if (v === 'game') { layout(); render(); }
   }
 
@@ -291,38 +291,61 @@
   // 工房やホームを見ている間、メニューを開いている間は対局を止める
   const nap = (g, ms) => new Promise(r => { const f = () => { if (g !== game) return; view === 'game' && $('veil').hidden ? r() : setTimeout(f, 200); }; setTimeout(f, ms * (opts.fast ? .45 : 1)); });
   function startGame(resume) {
-    ask = null; picked = tip = null; riichiMode = noCall = false; open = {};
+    ask = null; picked = tip = lift = fresh = null; thinking = -1; riichiMode = noCall = false; open = {};
     if (resume && resume.length) opts.length = resume.length;
-    const ai = MJ.cpu(opts.level), me = {
+    const ai = human(MJ.cpu(opts.level)), me = {
       turn: (g, s, o) => new Promise(res => { ask = { type: 'turn', o, res }; render(); }),
       react: (g, s, o) => noCall && !o.ron ? Promise.resolve({ type: 'pass' }) : new Promise(res => { ask = { type: 'react', o, res }; chime([660]); render(); }),
     };
     const g = game = new MJ.Game({ length: opts.length, reds: !!opts.reds, resume }, [me, ai, ai, ai], (e, d) => g === game ? onEvent(g, e, d) : new Promise(() => { }));
     clack(1200, .01); go('game'); g.play();
   }
+  // CPU に人間らしい間を持たせる。考える → 牌を持ち上げる → 捨てる
+  const rnd = (a, b) => a + Math.random() * (b - a), PACE = [1, 1, 1.35, .78]; // みさきは普通、げんぞうは長考ぎみ、ポン太は早打ち
+  let lift = null, fresh = null, thinking = -1;
+  const human = ai => ({
+    async turn(g, s, o) {
+      thinking = s; render(); const a = await ai.turn(g, s, o), p = g.P[s], cut = a.type === 'discard' && a.id === p.drawn, danger = g.P.some((q, i) => i !== s && q.riichi);
+      let ms = cut ? rnd(420, 900) : rnd(750, 1600); // ツモ切りは早く、手から出すときは少し迷う
+      if (p.river.length < 3) ms *= .8; if (danger) ms *= 1.3; if (!cut && Math.random() < .14) ms += rnd(800, 1900); if (a.riichi) ms += 700; if (a.type !== 'discard') ms += 500;
+      await nap(g, Math.min(3800, ms * PACE[s])); thinking = -1;
+      if (a.type === 'discard') { lift = { s, i: cut || p.drawn == null ? p.hand.length - 1 : Math.floor(Math.random() * (p.hand.length - 1)) }; render(); await nap(g, rnd(220, 380)); }
+      return a;
+    },
+    async react(g, s, o) { const a = await ai.react(g, s, o); if (a.type !== 'pass') await nap(g, rnd(450, 1000) * PACE[s]); return a; },
+  });
   function answer(a) { if (!ask) return; const r = ask.res; ask = null; picked = tip = null; riichiMode = false; render(); r(a); }
   async function onEvent(g, e, d) {
     if (e === 'deal') { LS.set('game', g.save()); open = {}; noCall = false; picked = null; render(); await nap(g, 700); }
-    if (e === 'draw') { render(); await nap(g, d.seat ? 280 : 60); }
-    if (e === 'auto') { render(); await nap(g, 380); }
-    if (e === 'discard') { clack(d.riichi ? 1300 : 1900, d.riichi ? .5 : .28); render(); if (d.riichi) { chime([523, 784]); await shout(g, d.seat, 'リーチ'); } else await nap(g, d.seat ? 260 : 120); }
+    if (e === 'draw') { fresh = null; render(); await nap(g, d.seat ? 260 : 180); }
+    if (e === 'auto') { if (d.seat) lift = { s: d.seat, i: g.P[d.seat].hand.length - 1 }; render(); await nap(g, d.seat ? rnd(450, 800) : 420); }
+    if (e === 'discard') { lift = null; fresh = d.id; clack(d.riichi ? 1300 : 1900, d.riichi ? .5 : .28); render(); if (d.riichi) { chime([523, 784]); await shout(g, d.seat, 'リーチ'); } else await nap(g, rnd(320, 480)); }
     if (e === 'stick') render();
-    if (e === 'call') { clack(1000, .5, .08); render(); await shout(g, d.seat, d.name); }
+    if (e === 'call') { lift = null; clack(1000, .5, .08); render(); await shout(g, d.seat, d.name); }
     if (e === 'result') { if (d.over) LS.set('game', null); await result(g, d); }
     if (e === 'end') { await ending(g, d); }
   }
   async function shout(g, s, text) {
     shoutEl?.remove(); const b = document.createElement('div'); b.className = 'shout'; b.textContent = text;
-    b.style.left = [50, 78, 50, 22][s] + '%'; b.style.top = [76, 50, 24, 50][s] + '%'; $('board').append(b); shoutEl = b; await nap(g, 750); b.remove();
+    b.style.left = [50, 80, 50, 20][s] + '%'; b.style.top = [80, 56, 24, 56][s] + '%'; $('board').append(b); shoutEl = b; await nap(g, 750); b.remove();
   }
+  // 対局中は横画面にする。向きを固定できない端末(iPhone など)では、縦のままなら画面のほうを回して描く
+  let locked = false;
+  function orient() {
+    const b = document.body, { clientWidth: W, clientHeight: H } = document.documentElement, rot = view === 'game' && H > W && (matchMedia('(pointer:coarse)').matches || W < 600);
+    b.classList.toggle('rot', rot); b.style.width = rot ? H + 'px' : ''; b.style.height = rot ? W + 'px' : ''; b.style.left = rot ? W + 'px' : '';
+  }
+  async function wideScreen() {
+    if (locked || !matchMedia('(pointer:coarse)').matches || !screen.orientation?.lock || !document.documentElement.requestFullscreen || document.fullscreenElement) return;
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); locked = true; if (view !== 'game') { locked = false; return quiet(document.exitFullscreen()); } await screen.orientation.lock('landscape'); } catch { }
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) locked = false; });
   function layout() {
-    const W = $('game').clientWidth || innerWidth, H = $('game').clientHeight || innerHeight, wide = W > H * 1.12; $('game').classList.toggle('wide', wide);
-    let S, tw;
-    if (wide) { S = Math.min(H - 8, W * .58); tw = Math.min(64, (W - S - 60) / 7, (H - 50 - 100) / 3.1); }
-    else { tw = Math.min(60, (W - 46) / 7); const need = t => t * 3.05 + 50 + 30 + 46 + 28; S = Math.min(W - 8, H - need(tw)); if (S < W * .84) { tw = Math.max(34, Math.min(tw, (H - W * .84 - 154) / 3.05)); S = Math.min(W - 8, H - need(tw)); } S = Math.max(S, 250); }
-    $('game').style.setProperty('--S', Math.floor(S) + 'px'); $('game').style.setProperty('--tw', Math.floor(tw) + 'px');
+    const W = $('game').clientWidth || innerWidth, H = $('game').clientHeight || innerHeight, st = $('game').style;
+    const tw = Math.min(76, (W - 28) / 14.9, H * .215 / 1.36 * 1.05), bw = Math.min((H - tw * 1.5 - 24) / 14.4, (W - 2 * Math.max(118, Math.min(230, W * .2))) / 19.2);
+    st.setProperty('--tw', Math.floor(tw) + 'px'); st.setProperty('--bw', Math.max(8, bw).toFixed(2) + 'px');
   }
-  addEventListener('resize', () => { if (view === 'game') layout(); if (view === 'work') drawStage(); });
+  addEventListener('resize', () => { orient(); if (view === 'game') layout(); if (view === 'work') drawStage(); });
 
   function meldHTML(m, s) {
     if (m.type === 'ankan') return `<div class="meld">${BK}${tile(m.tiles[1])}${tile(m.tiles.find(i => MJ.RED.has(i)) ?? m.tiles[2])}${BK}</div>`;
@@ -336,14 +359,15 @@
     const wn = '東南西北';
     setHTML(B.querySelector('.mid'), `<div>${wn[g.round / 4 | 0]}${g.round % 4 + 1}局${g.honba ? `<br><small>${g.honba}本場</small>` : ''}<br><small>残り ${g.live.length}</small></div>`);
     g.P.forEach((p, s) => {
-      const E = B.querySelector('.s' + s), riv = p.river.filter(t => !t.called), rows = [[], [], []];
+      const E = B.querySelector('.s' + s), riv = p.river.filter(t => !t.called), n = s % 2 ? 6 : 10, rows = s % 2 ? [[], [], []] : [[], []];
       let side = false; // リーチ宣言牌が鳴かれたら次の牌を横向きに
-      p.river.forEach(t => { if (t.riichi) side = true; if (t.called) return; const last = g.last && g.last.id === t.id; rows[Math.min(2, riv.indexOf(t) / 6 | 0)].push(tile(t.id, (side ? 'side ' : '') + (last ? 'last ' : '') + (K(t.id) === selK ? 'same' : ''))); side = false; });
+      p.river.forEach(t => { if (t.riichi) side = true; if (t.called) return; const last = g.last && g.last.id === t.id; rows[Math.min(rows.length - 1, riv.indexOf(t) / n | 0)].push(tile(t.id, (side ? 'side ' : '') + (last ? 'last ' : '') + (t.id === fresh ? 'drop ' : '') + (K(t.id) === selK ? 'same' : ''))); side = false; });
       setHTML(E.querySelector('.river'), rows.map(r => `<div>${r.join('')}</div>`).join(''));
-      const pl = E.querySelector('.plate'); pl.className = 'plate' + (g.turn === s ? ' on' : '');
+      const pl = E.querySelector('.plate'); pl.className = 'plate' + (g.turn === s ? ' on' : '') + (thinking === s ? ' think' : '');
       setHTML(pl, `<b class="${g.dealer === s ? 'oya' : ''}">${wn[g.seatWind(s) - 27]}</b><span>${g.scores[s]}</span>`);
       const rs = E.querySelector('.rs'); rs.className = 'rs' + (p.riichi ? ' stick' : '');
-      setHTML(E.querySelector('.strip'), (s ? (open[s] ? p.hand.map(i => tile(i)).join('') : BK.repeat(p.hand.length)) : '') + `<div class="melds">${p.melds.map(m => meldHTML(m, s)).join('')}</div>`);
+      if (s) setHTML(E.querySelector('.strip'), (open[s] ? p.hand.map(i => tile(i)).join('') : p.hand.map((_, i) => `<i class="t bk${lift?.s === s && lift.i === i ? ' up' : ''}${p.drawn != null && i === p.hand.length - 1 ? ' new' : ''}"></i>`).join('')) + `<div class="melds">${p.melds.map(m => meldHTML(m, s)).join('')}</div>`);
+      else setHTML($('melds'), p.melds.map(m => meldHTML(m, s)).join(''));
     });
     setHTML($('dora'), g.dora.map((i, n) => n < g.nDora ? tile(i) : BK).join(''));
     setHTML($('pot'), g.sticks ? `供託<br>${g.sticks * 1000}点` : `CPU<br>${['よわい', 'ふつう', 'つよい'][opts.level]}`);
