@@ -1,5 +1,5 @@
 // ホームの和風の飾り。題字、桜、雲、金の流れをSVGで描く。
-(() => {
+const DECOR = (() => {
   const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(77);
   const defs = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
     <linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".38" stop-color="#f3cd76"/><stop offset=".62" stop-color="#d79b3a"/><stop offset="1" stop-color="#f7d98d"/></linearGradient>
@@ -16,7 +16,7 @@
   const flow = (n, f) => [...Array(n)].map((_, i) => `<path d="${f(i / (n - 1))}" stroke="url(#gS)" stroke-width="${(.5 + rnd() * (i % 4 ? 1.1 : 3)).toFixed(2)}" opacity="${(.35 + rnd() * .6).toFixed(2)}"/>`).join('');
 
   const art = document.createElement('div'); art.id = 'art'; art.setAttribute('aria-hidden', 'true');
-  art.innerHTML = defs + '<div class="wave"></div>'
+  document.body.insertAdjacentHTML('afterbegin', defs); art.innerHTML = '<div class="wave"></div>'
     + svg('a-top', 400, 150, flow(9, t => `M60 ${60 + t * 34}C150 ${70 - t * 30} 230 ${-14 + t * 26} 410 ${-20 + t * 60}`) + '<use href="#spark" transform="translate(132 48) scale(.7)"/>')
     + svg('a-cl', 150, 130, cloud([[-30, 10, 92], [-30, 28, 150], [-30, 46, 110], [-30, 64, 74]], 0, 10, .8))
     + svg('a-cr', 150, 130, cloud([[70, 8, 120], [36, 26, 150], [0, 44, 160], [58, 62, 120]], 12, 14, .8))
@@ -30,4 +30,5 @@
   const arcs = [...Array(34)].map((_, i) => { const r = 40 + i * .62 + rnd() * .5, a = -.95 - rnd() * .45, b = -5.1 + rnd() * .7 + Math.abs(i - 17) * .02, p = t => `${(66 + r * Math.cos(t)).toFixed(1)} ${(72 + r * Math.sin(t) * .98).toFixed(1)}`; return `<path d="M${p(a)}A${r} ${r * .98} 0 1 0 ${p(b)}" stroke="${['#f6d88f', '#d9a24a', '#a96f28', '#ffeebb'][i % 4]}" stroke-width="${(.5 + rnd() * .75).toFixed(2)}" opacity="${(.45 + rnd() * .55).toFixed(2)}"/>`; }).join('');
   let x = 50; const glyph = [['カ', 80, 99], ['ス', 66, 95], ['タ', 68, 94], ['ム', 64, 93], ['麻', 74, 92], ['雀', 74, 91]].map(([c, s, y]) => { const e = `<text x="${x}" y="${y}" font-size="${s}">${c}</text>`; x += s * .825; return e; }).join('');
   document.querySelector('.title h1').innerHTML = `<span class="sr">カスタム麻雀</span><svg viewBox="0 0 420 126" fill="none" aria-hidden="true">${arcs}<g class="logo" transform="rotate(-2 210 70) translate(13 6) scale(.95) skewX(-6)"><g fill="#2a0508" stroke="#2a0508" stroke-width="8" opacity=".75" transform="translate(1 5)">${glyph}</g><g fill="#8b5417" stroke="#8b5417" stroke-width="3.6" transform="translate(.6 1.8)">${glyph}</g><g fill="url(#gT)" stroke="url(#gT)" stroke-width="1.3">${glyph}</g></g><use href="#spark" transform="translate(150 14) scale(.45)"/></svg>`;
+  return { svg, cloud, flow };
 })();
