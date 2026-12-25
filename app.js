@@ -54,20 +54,20 @@
   function go(v) {
     if (view === 'work' && v !== 'work') { applyDeck(); pushCurrent(); }
     view = v; document.body.dataset.view = v; if (v === 'game') wideScreen(); else if (locked) { locked = false; quiet(document.exitFullscreen?.()); } orient();
-    if (v === 'home') drawHome(); if (v === 'work') drawWork(); if (v === 'gallery') openGallery(); else VIEW3D.close(); if (v === 'game') { layout(); render(); if (game?.P.length) mood(game); } else { S.bgm(null); S.hush(); STAGE.stop(); STAGE.closeZoom(); }
+    if (v === 'home') drawHome(); if (v === 'work') drawWork(); if (v === 'gallery') openGallery(); else VIEW3D.close(); if (v === 'game') { layout(); render(); if (game?.P.length) mood(game); } else { S.bgm('home'); S.hush(); STAGE.stop(); STAGE.closeZoom(); }
   }
 
   // ---------- ホーム ----------
   const seg = (id, label, list, val) => `<div class="row"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) => `<button data-o="${id}" data-v="${v}" aria-pressed="${String(v) === String(val)}">${t}</button>`).join('')}</div></div>`;
   function drawHome() {
     $('show').innerHTML = '<div class="fan">' + [[21, 10, 12, 1, 3, 4, 8, 9, 13, 17, 18, 19, 5, 16, 23, 7], [20, 0, 14, 6, 27, 28, 29, 30, 31, 32, 33, 25, 12, 1, 9, 18], [3, 16, 7, 31, 2, 6, 11, 15, 22, 24, 26, 14, 0, 30, 19, 5]].map(r => `<div>${r.map(kindTile).join('')}</div>`).join('') + '</div>';
-    $('opts').innerHTML = seg('length', '長さ', [[1, '一局戦'], [4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds);
+    $('opts').innerHTML = seg('length', '長さ', [[1, '一局戦'], [4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds) + seg('bgm', 'BGM', [[2, 'ふつう'], [1, '小さめ'], [0, 'なし']], opts.bgm) + seg('sound', '効果音', [[1, 'あり'], [0, 'なし']], opts.sound);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-o]'); if (!b) return;
     opts[b.dataset.o] = +b.dataset.v; LS.set('opts', opts);
     b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
-    tune(); S.play('ui'); if (view === 'game') { render(); if (game?.P.length && b.dataset.o === 'fx') mood(game); }
+    tune(); if (view === 'game') { render(); if (game?.P.length && b.dataset.o === 'fx') mood(game); }
   });
   $('start').onclick = () => {
     if (!game && !LS.get('game')) return startGame();
@@ -277,6 +277,12 @@
   // ---------- 音 ----------
   const S = SOUND, F = STAGE.fx, PAN = [0, .6, 0, -.6], tune = () => S.set({ sfx: opts.sound, bgm: opts.bgm, voice: opts.voice });
   const speed = () => opts.fast ? .55 : 1, show = () => opts.fx && !STAGE.calm.matches;
+  // ボタンの音。手牌と対局のボタンは、それぞれの場所で鳴らす
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button,summary,label'); if (!e.isTrusted || !b || b.disabled || b.closest('#hand,#acts,#zoom')) return; const a = b.dataset.a;
+    S.play(['wBack', 'gBack', 'wUndo'].includes(b.id) || ['no', 'home', 'x'].includes(a) && !b.classList.contains('hot') ? 'back' : b.id === 'wSave' || a === 'ok' ? 'done' : b.matches('.big,.hot,#wDice') ? 'press' : b.closest('#tabs') || b.matches('.ic,.link') ? 'tab' : 'pickup');
+  }, true);
+  document.addEventListener('change', e => { if (e.target.matches('input[type=range],input[type=color]')) S.play('pickup'); });
   // リーチがかかると曲が変わる
   const mood = g => { if (g !== game || view !== 'game') return; const q = g.P.findIndex(p => p.riichi); S.bgm(q < 0 ? 'play' : 'riichi'); F.fever(q < 0 || !opts.fx ? null : STAGE.WHO[q].c); };
 
@@ -431,7 +437,7 @@
   $('gMenu').onclick = () => sheet(`<h2>メニュー</h2>${seg('fast', '速さ', [[0, 'ふつう'], [1, 'はやい']], opts.fast)}${seg('one', '捨て方', [[0, '2回タップ'], [1, '1回タップ']], opts.one)}${seg('fx', '演出', [[1, 'あり'], [0, 'ひかえめ']], opts.fx)}${seg('sound', '効果音', [[1, 'あり'], [0, 'なし']], opts.sound)}${seg('bgm', 'BGM', [[2, 'ふつう'], [1, '小さめ'], [0, 'なし']], opts.bgm)}${seg('voice', '声', [[1, 'あり'], [0, 'なし']], opts.voice)}<button class="big" data-a="work">牌のデザインを変える</button><button class="big" data-a="help">役と操作のしかた</button><button class="big" data-a="home">ホームへ(対局は残ります)</button><button class="big hot" data-a="x">対局にもどる</button>`, a => { if (a === 'help') return showHelp(); closeSheet(); if (a === 'work' || a === 'home') go(a); });
 
   const scoreRows = (g, d) => `<div class="sc">${[0, 1, 2, 3].map(s => `<span>${'東南西北'[(s - d.dealer + 4) % 4]}</span><span>${NAME[s]}</span><span class="${d.delta[s] > 0 ? 'plus' : d.delta[s] < 0 ? 'minus' : ''}">${d.delta[s] ? (d.delta[s] > 0 ? '+' : '−') + Math.abs(d.delta[s]) : ''}</span><span>${g.scores[s]}</span>`).join('')}</div>`;
-  const wait = (html, g, c, after) => new Promise(r => { const open = () => { if (g !== game) return; if (view !== 'game' || !$('veil').hidden || STAGE.busy) return setTimeout(open, 200); sheet(html, a => { closeSheet(); S.hush(); S.play('ui'); r(a); }, c); after?.(); }; open(); });
+  const wait = (html, g, c, after) => new Promise(r => { const open = () => { if (g !== game) return; if (view !== 'game' || !$('veil').hidden || STAGE.busy) return setTimeout(open, 200); sheet(html, a => { closeSheet(); S.hush(); r(a); }, c); after?.(); }; open(); });
   async function result(g, d) {
     const wt = ms => nap(g, ms);
     if (d.type === 'win') {

@@ -1,6 +1,6 @@
 // 音: 効果音・BGM・声。音声ファイルは使わず、木や弦や皮の響きを計算して作る。
 const SOUND = (() => {
-  let ac = null, out, sfx, music, duck, hall, on = { sfx: 1, bgm: 2, voice: 1 }, track = null, want = null, timer = 0, made = {}, unlocked = false, err = '';
+  let ac = null, out, sfx, music, duck, hall, on = { sfx: 1, bgm: 2, voice: 1 }, track = null, want = null, timer = 0, made = {}, step = 0, unlocked = false, err = '';
   const R = Math.random, r = (a, b) => a + R() * (b - a), TAU = Math.PI * 2;
 
   function start() {
@@ -59,6 +59,9 @@ const SOUND = (() => {
     thunder: () => wave('thunder', 2.6, (d, sr) => { hiss(d, sr, 1.1, .03, .7); for (let j = 0; j < 14; j++) hiss(d, sr, r(.3, .9), r(.05, .3), r(.03, .16), r(0, 1)); }),
     beam: () => wave('beam', 1.8, (d, sr, n) => { [523, 784, 1046, 1568, 2093, 3136].forEach((f, i) => { for (let j = i * sr * .045 | 0; j < n; j++) { const t = j / sr - i * .045; d[j] += Math.sin(TAU * f * t + Math.sin(t * 37) * .3) * Math.min(1, t / .03) * Math.exp(-t / .42) / (1 + i * .4); } }); }),
     coin: () => wave('coin', .16, (d, sr) => ring(d, sr, [[2093, .5, .028], [4186, .35, .018], [6270, .2, .01]])),
+    // ボタン: 木の札を押し込む「コトッ」と、丸い低音
+    wood: () => wave('wood', .3, (d, sr) => { ring(d, sr, [[640, .9, .03], [1010, .6, .022], [1720, .4, .012], [2950, .25, .006]]); drop(d, sr, 210, 105, .8, .06, .015); hiss(d, sr, .35, .002, .5); ring(d, sr, [[900, .3, .014], [2100, .16, .007]], .052); }),
+    drip: () => wave('drip', .22, (d, sr, n) => { let ph = 0; for (let j = 0; j < n; j++) { const t = j / sr; ph += TAU * (620 + 900 * Math.min(1, t / .035)) / sr; d[j] = Math.sin(ph) * Math.exp(-t / .032) * Math.min(1, t / .002); } ring(d, sr, [[1240, .3, .02], [2480, .15, .01]]); }),
     ui: () => wave('ui', .12, (d, sr) => { ring(d, sr, [[1180, .7, .018], [2360, .3, .01]]); hiss(d, sr, .2, .0015); }),
   };
   function shot(b, { v = 1, at = 0, rate = 1, pan = 0, wet = 0, to = sfx } = {}) {
@@ -70,6 +73,13 @@ const SOUND = (() => {
     tile: p => shot(MAKE.tile(R() * 7 | 0), { v: r(.62, .8), rate: r(.95, 1.06), pan: p, wet: .07 }),
     slam: p => { shot(MAKE.slam(R() * 3 | 0), { v: 1.15, pan: p, wet: .28 }); shot(MAKE.taiko(0), { v: .75, wet: .3 }); },
     pick: () => shot(MAKE.pick(R() * 4 | 0), { v: .4 }), draw: p => shot(MAKE.slide(R() * 4 | 0), { v: .34, pan: p }), ui: () => shot(MAKE.ui(), { v: .4 }),
+    // 大きなボタン: 木の音に琴の上昇と鈴を重ねる
+    press: () => { const t = ac.currentTime; shot(MAKE.wood(), { v: .85, wet: .12 }); shot(MAKE.taiko(1), { v: .34, wet: .2 }); [74, 81, 86, 90].forEach((n, i) => shot(pluck(n), { v: .42 - i * .05, at: t + .02 + i * .045, wet: .35 })); shot(MAKE.rin(), { v: .1, at: t + .16, wet: .4 }); },
+    // 選ぶボタン: 押すたびに音階が少しずつ変わる
+    pickup: () => { const t = ac.currentTime, n = [74, 76, 78, 81, 83, 81, 78, 76][step++ % 8]; shot(MAKE.drip(), { v: .3, rate: r(.97, 1.04) }); shot(MAKE.wood(), { v: .3, rate: 1.35 }); shot(pluck(n), { v: .36, at: t + .012, wet: .25 }); },
+    tab: () => { shot(MAKE.wood(), { v: .42, rate: r(1.18, 1.26) }); shot(MAKE.slide(0), { v: .16 }); },
+    back: () => { const t = ac.currentTime; shot(MAKE.wood(), { v: .55, rate: .86, wet: .08 }); [81, 74].forEach((n, i) => shot(pluck(n), { v: .28, at: t + .015 + i * .06, wet: .25 })); },
+    done: () => { const t = ac.currentTime; shot(MAKE.wood(), { v: .7 }); [78, 81, 86, 90, 93].forEach((n, i) => shot(pluck(n), { v: .4, at: t + .03 + i * .055, wet: .4 })); shot(MAKE.rin(), { v: .3, at: t + .3, wet: .4 }); },
     shuffle: () => shot(MAKE.shuffle(), { v: .7, wet: .12 }),
     ask: () => { shot(MAKE.tsuzumi(), { v: .6, wet: .2 }); shot(pluck(81, 1.4), { v: .4, at: ac.currentTime + .07, wet: .25 }); },
     ready: () => [74, 77, 81, 86].forEach((n, i) => shot(pluck(n), { v: .5, at: ac.currentTime + i * .06, wet: .3 })),
@@ -101,7 +111,16 @@ const SOUND = (() => {
   const SONG = [[74, _, 76, 77, 81, _, _, _], [82, 81, 77, 76, 77, _, _, _], [74, 76, 77, 74, 70, _, 69, _], [69, _, 74, 76, 76, _, _, _], [81, _, 82, 81, 86, _, _, _], [82, 81, 77, _, 81, _, _, _], [77, 76, 74, 70, 74, _, 76, _], [76, _, 73, _, 74, _, _, _]];
   const CHORD = [[50, 57, 62, 65], [46, 53, 58, 62], [43, 50, 58, 62], [45, 52, 57, 61], [50, 57, 62, 65], [53, 57, 60, 65], [43, 50, 58, 62], [45, 52, 57, 61]];
   const FIRE = [[74, _, 74, 77, 76, _, 74, _], [81, _, 77, 81, 82, _, 81, _], [77, 76, 74, _, 70, 74, 77, _], [76, _, 77, 76, 73, _, 69, _], [86, _, 84, 86, 81, _, 77, _], [82, _, 81, 82, 77, _, 74, _], [70, 74, 77, 82, 81, _, 77, _], [76, 77, 76, 73, 74, _, _, _]];
+  // 最初の画面: 明るい五音音階で、ゆったりと
+  const HOME = [[81, _, 78, 76, 78, _, 74, _], [76, _, _, _, 71, 74, 76, _], [78, _, 81, 83, 81, _, 78, _], [76, _, _, _, _, _, _, _], [83, _, 81, 78, 81, _, _, _], [78, 76, 74, _, 78, _, 81, _], [83, _, 81, 78, 76, _, 78, _], [74, _, _, _, _, _, _, _]];
+  const SOFT = [[50, 57, 62, 66], [52, 59, 64, 67], [47, 54, 59, 66], [45, 52, 57, 64], [43, 50, 59, 62], [42, 50, 57, 62], [45, 52, 57, 61], [50, 57, 62, 66]];
   const TRACKS = {
+    home: { bpm: 74, bar(n, t, q) {
+      const c = SOFT[n % 8], m = HOME[n % 8], e = q / 2, turn = (n / 8 | 0) % 4; pad(c, t, q * 4, .03); note(c[0], t, .4, .22, .2);
+      [0, 1, 2, 3, 2, 3, 1, 2].forEach((i, k) => note(c[i] + 12, t + k * e + r(0, .014), k % 4 ? .15 : .22, .38, .3));
+      if (n > 3 || turn) m.forEach((x, k) => { if (!x) return; let len = 1; while (k + len < 8 && !m[k + len]) len++; if (turn % 2) flute(x, t + k * e, len * e, .12); else { note(x, t + k * e, .32, .55, .45); if (len > 2) note(x + 12, t + (k + 1) * e, .1, .5, .5); } });
+      if (n % 4 === 0) { hit(MAKE.rin(), t, .07); hit(MAKE.taiko(0), t, .16); } if (turn > 1) { hit(MAKE.taiko(1), t + q * 2, .1); hit(MAKE.rim(1), t + q * 3, .06); } if (n % 8 === 7) [74, 76, 78, 81, 83, 86, 88, 90].forEach((x, i) => note(x, t + q * 2 + i * q / 8, .12 + i * .012, .6, .5));
+    } },
     play: { bpm: 88, bar(n, t, q) {
       const c = CHORD[n % 8], turn = (n / 8 | 0) % 4, m = SONG[n % 8], e = q / 2; pad(c.slice(1), t, q * 4, .035);
       [0, 2, 3, 1, 2, 3, 2, 1].forEach((i, k) => R() < .93 && note(c[i] + (k > 2 && i === 0 ? 12 : 0) + 12, t + k * e + r(0, .012), k % 4 ? .19 : .26, .4)); note(c[0], t, .42, .25, .1); note(c[0], t + q * 2.5, .25, .25, .1);
@@ -115,7 +134,7 @@ const SOUND = (() => {
       m.forEach((x, k) => { if (!x) return; note(x, t + k * e, .4, .85, .3); if (full) note(x + 12, t + k * e + .01, .25, .7, .3); if (n % 16 > 7) { let len = 1; while (k + len < 8 && !m[k + len]) len++; flute(x + (n % 8 < 4 ? 0 : 12), t + k * e, len * e, .1); } });
     } },
   };
-  function bgm(name) { want = name; if (!name) return fade(); if (!on.bgm || !start() || track?.name === name) return; fade(); const g = ac.createGain(), wet = ac.createGain(), wg = ac.createGain(); g.gain.value = 1; wet.connect(hall2()); g.connect(music); track = { name, g, wet, n: 0, t: ac.currentTime + .12 }; clearInterval(timer); timer = setInterval(tick, 110); tick(); }
+  function bgm(name) { want = name; if (!name) return fade(); if (!on.bgm || !unlocked || !start() || track?.name === name) return; fade(); const g = ac.createGain(), wet = ac.createGain(), wg = ac.createGain(); g.gain.value = 1; wet.connect(hall2()); g.connect(music); track = { name, g, wet, n: 0, t: ac.currentTime + .12 }; clearInterval(timer); timer = setInterval(tick, 110); tick(); }
   let h2 = null; function hall2() { if (h2) return h2; h2 = ac.createConvolver(); h2.buffer = hall.buffer; const g = ac.createGain(); g.gain.value = 1.1; h2.connect(g).connect(music); return h2; }
   function fade() { clearInterval(timer); if (!track) return; const o = track; track = null; o.g.gain.setTargetAtTime(0, ac.currentTime, .16); o.wet.gain.setTargetAtTime(0, ac.currentTime, .1); setTimeout(() => { o.g.disconnect(); o.wet.disconnect(); }, 1600); }
   function tick() { if (!track || ac.state !== 'running') return; const T = TRACKS[track.name], q = 60 / T.bpm; if (track.t < ac.currentTime - .3) track.t = ac.currentTime + .08; while (track && track.t < ac.currentTime + .7) { try { T.bar(track.n++, track.t, q); } catch (e) { err = track?.name + e; } track.t += q * 4; } }
