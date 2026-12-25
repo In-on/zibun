@@ -6,14 +6,16 @@
 <title>カスタム麻雀</title>
 <meta name="claude:search" content="スマホで遊べる4人打ちのリーチ麻雀ゲーム。牌の質感、筒子や索子の絵柄、文字のフォント、色を自由に組み合わせて自分だけの麻雀牌を作り、その牌でCPU3人と対局する。保存した牌は3Dで回して鑑賞できる。Riichi mahjong with a custom tile designer and a 3D tile viewer.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Kaisei+Tokumin:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Boku&text=%E3%82%AB%E3%82%B9%E3%82%BF%E3%83%A0%E9%BA%BB%E9%9B%80&display=swap">
+<meta name="theme-color" content="#2a070c">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="home">
 
 <main id="home">
   <claude-header></claude-header>
-  <div class="title"><h1>カスタム麻雀</h1><p>牌をつくって、その牌で打つ麻雀</p></div>
+  <div class="title"><h1>カスタム麻雀</h1><p><span>牌をつくって、その牌で打つ麻雀</span></p></div>
   <div id="show" aria-hidden="true"></div>
   <div class="menu">
     <button id="toWork" class="big hot">麻雀牌を作る</button>
@@ -74,6 +76,7 @@
 <script src="engine.js"></script>
 <script src="tiles.js"></script>
 <script src="view3d.js"></script>
+<script src="decor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

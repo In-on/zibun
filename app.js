@@ -60,7 +60,7 @@
   // ---------- ホーム ----------
   const seg = (id, label, list, val) => `<div class="row"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) => `<button data-o="${id}" data-v="${v}" aria-pressed="${String(v) === String(val)}">${t}</button>`).join('')}</div></div>`;
   function drawHome() {
-    $('show').innerHTML = '<div class="fan">' + [0, 4, 8, 9, 13, 17, 18, 19, 27, 28, 29, 30, 31, 32, 33, 25, 2, 6, 11, 15, 22, 24, 26, 14].map(kindTile).join('') + '</div>';
+    $('show').innerHTML = '<div class="fan">' + [[21, 10, 12, 1, 3, 4, 8, 9, 13, 17, 18, 19, 5, 16, 23, 7], [20, 0, 14, 6, 27, 28, 29, 30, 31, 32, 33, 25, 12, 1, 9, 18], [3, 16, 7, 31, 2, 6, 11, 15, 22, 24, 26, 14, 0, 30, 19, 5]].map(r => `<div>${r.map(kindTile).join('')}</div>`).join('') + '</div>';
     $('opts').innerHTML = seg('length', '長さ', [[1, '一局戦'], [4, '東風戦'], [8, '半荘戦']], opts.length) + seg('level', '相手', [[0, 'よわい'], [1, 'ふつう'], [2, 'つよい']], opts.level) + seg('reds', '赤ドラ', [[1, 'あり'], [0, 'なし']], opts.reds);
   }
   document.addEventListener('click', e => {
