@@ -8,7 +8,7 @@
 
   // ---------- 牌デザインの項目 ----------
   const L = {
-    man: { st: T.MANS, font: T.FONTS, num: [['kanji', '漢数字'], ['daiji', '大字'], ['arabic', '算用数字']], old: [[1, '萬'], [0, '万']] },
+    man: { st: T.MANS, font: T.FONTS, num: [['kanji', '漢数字'], ['arabic', '算用数字']], old: [[1, '萬']] },
     pin: { st: T.PINS }, sou: { st: T.SOUS, bird: T.BIRDS }, wind: { st: T.DECOS, font: T.FONTS },
     dragon: { st: T.DECOS, font: T.FONTS, old: [[1, '發'], [0, '発']], haku: T.HAKUS },
     body: { mat: T.MATS, frame: T.FRAMES }, back: { st: T.BACKS },
@@ -99,7 +99,7 @@
   const TABS = {
     deck: { label: 'ひな形', ks: [0, 4, 9, 13, 18, 22, 27, 31, 32, 33] },
     body: { label: '牌の質感', ks: [0, 6, 11, 18, 24, 27, 33], f: [o('body', 'mat', '表面の質感', 27), c('body', 'col', '牌の色', null, BODY), { g: 'body', key: 'round', label: '角の丸み', range: [2, 32] }, o('body', 'frame', 'ふちの飾り', 4), c('body', 'fcol', 'ふちの色'), o('', 'index', '左上の数字(見分けやすくなります)', 25), c('', 'red', '赤ドラの色')] },
-    man: { label: '萬子', ks: [0, 1, 2, 3, 4, 5, 6, 7, 8], f: [o('man', 'st', 'レイアウト', 4), o('man', 'font', 'フォント', 7), o('man', 'num', '数字の種類', 2), o('man', 'old', '「まん」の字', 0), c('man', 'c1', '数字の色'), c('man', 'c2', '萬の色')] },
+    man: { label: '萬子', ks: [0, 1, 2, 3, 4, 5, 6, 7, 8], f: [o('man', 'st', 'レイアウト', 4), o('man', 'font', 'フォント', 7), o('man', 'num', '数字の種類', 2), c('man', 'c1', '数字の色'), c('man', 'c2', '萬の色')] },
     pin: { label: '筒子', ks: [9, 10, 11, 12, 13, 14, 15, 16, 17], f: [o('pin', 'st', '絵柄', 13), c('pin', 'c1', '色 1'), c('pin', 'c2', '色 2'), c('pin', 'c3', '色 3')] },
     sou: { label: '索子', ks: [18, 19, 20, 21, 22, 23, 24, 25, 26], f: [o('sou', 'st', '絵柄', 22, k => k !== 18), o('sou', 'bird', '一索の鳥', 18, k => k == null || k === 18), c('sou', 'c1', '色 1'), c('sou', 'c2', '色 2'), c('sou', 'c3', '色 3')] },
     wind: { label: '風牌', ks: [27, 28, 29, 30], f: [o('wind', 'st', '飾り', 27), o('wind', 'font', 'フォント', 28), c('wind', 'c1', '文字の色')] },
@@ -201,7 +201,7 @@
     cfg = norm({
       name: 'おまかせ', red: dark ? '#ff5470' : '#d61f2c', index: cfg.index, table: any(TABS.back.f[3].col),
       body: { mat: m[0], col: m[2], frame: v(T.FRAMES), fcol: p[1], round: any([6, 10, 14, 20, 26]) }, back: { col: p[1], st: v(T.BACKS), col2: T.mix(p[1], '#ffffff', .6) },
-      man: { st: v(T.MANS), font: f, num: any(['kanji', 'kanji', 'daiji', 'arabic']), old: 1, c1: dark ? '#ffffff' : p[0], c2: p[1] }, pin: { st: v(T.PINS), ...P }, sou: { st: v(T.SOUS), bird: v(T.BIRDS), ...P },
+      man: { st: v(T.MANS), font: f, num: any(['kanji', 'kanji', 'kanji', 'arabic']), old: 1, c1: dark ? '#ffffff' : p[0], c2: p[1] }, pin: { st: v(T.PINS), ...P }, sou: { st: v(T.SOUS), bird: v(T.BIRDS), ...P },
       wind: { st: v(T.DECOS), font: f, c1: p[0] }, dragon: { st: v(T.DECOS), font: f, haku: v(T.HAKUS), c1: p[0], c2: dark ? '#8af0b0' : '#1c7a45', c3: p[1] },
     });
     if (Math.random() < .4) { const x = v(Object.entries(T.FOILS)); cfg.man.c1 = cfg.wind.c1 = cfg.body.fcol = cfg.back.col2 = x; }

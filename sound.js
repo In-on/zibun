@@ -1,6 +1,6 @@
 // 音: 効果音・BGM・声。音声ファイルは使わず、木や弦や皮の響きを計算して作る。
 const SOUND = (() => {
-  let ac = null, out, sfx, music, duck, hall, on = { sfx: 1, bgm: 2, voice: 1 }, track = null, want = null, timer = 0, made = {}, step = 0, unlocked = false, err = '';
+  let ac = null, out, sfx, music, duck, hall, on = { sfx: 1, bgm: 2, voice: 1 }, track = null, want = null, timer = 0, made = {}, step = 0, vol = 1, unlocked = false, err = '';
   const R = Math.random, r = (a, b) => a + R() * (b - a), TAU = Math.PI * 2;
 
   function start() {
@@ -65,7 +65,7 @@ const SOUND = (() => {
     ui: () => wave('ui', .12, (d, sr) => { ring(d, sr, [[1180, .7, .018], [2360, .3, .01]]); hiss(d, sr, .2, .0015); }),
   };
   function shot(b, { v = 1, at = 0, rate = 1, pan = 0, wet = 0, to = sfx } = {}) {
-    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; let e = s.connect(g); if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; e = e.connect(p); }
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v * vol; let e = s.connect(g); if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; e = e.connect(p); }
     e.connect(to); if (wet) { const w = ac.createGain(); w.gain.value = wet; e.connect(w); w.connect(hall); } s.start(Math.max(ac.currentTime, at)); return s;
   }
   // 効果音の組み合わせ。p は席ごとの左右
@@ -92,7 +92,8 @@ const SOUND = (() => {
     win: () => { const t = ac.currentTime;[62, 69, 74, 77, 81, 86, 89, 93].forEach((n, i) => shot(pluck(n), { v: .5, at: t + i * .055, wet: .35 })); shot(MAKE.gong(), { v: .4, at: t + .45 }); shot(MAKE.rin(), { v: .3, at: t + .5, wet: .4 }); },
     lose: () => { const t = ac.currentTime;[74, 70, 69, 62].forEach((n, i) => shot(pluck(n), { v: .5, at: t + i * .2, wet: .4 })); shot(MAKE.taiko(0), { v: .5, at: t + .6, wet: .4 }); },
   };
-  function play(name, pan = 0) { if (!on.sfx || !start() || ac.state === 'closed') return; try { FX[name](pan); } catch (e) { err = name + e; } }
+  const BUTTON = { press: .5, pickup: .5, tab: .5, back: .5, done: .5, ui: .5 }; // ボタンの音は控えめに
+  function play(name, pan = 0) { if (!on.sfx || !start() || ac.state === 'closed') return; vol = BUTTON[name] || 1; try { FX[name](pan); } catch (e) { err = name + e; } vol = 1; }
 
   // ---------- BGM ----------
   const hz = m => 440 * 2 ** ((m - 69) / 12);
