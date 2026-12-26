@@ -16,7 +16,7 @@ const SOUND = (() => {
       levels(); return true;
     } catch { ac = null; return false; }
   }
-  function levels() { if (!ac) return; const t = ac.currentTime; sfx.gain.setTargetAtTime(on.sfx ? 1 : 0, t, .02); music.gain.setTargetAtTime([0, .24, .5][on.bgm], t, .12); }
+  function levels() { if (!ac) return; const t = ac.currentTime; sfx.gain.setTargetAtTime(on.sfx ? 1 : 0, t, .02); music.gain.setTargetAtTime([0, .07, .15][on.bgm], t, .12); }
 
   // ---------- 波形づくり ----------
   function wave(name, sec, fn) {
@@ -35,7 +35,7 @@ const SOUND = (() => {
     ring(d, sr, m, r(.026, .036), hard ? .3 : .2);
   }
   const pluck = (midi, sec = 2.2, bright = .55) => wave(`k${midi}_${bright}`, sec, (d, sr, n) => { // 弦をはじく音
-    const f = 440 * 2 ** ((midi - 69) / 12), P = sr / f - .5, N = P | 0, fr = P - N, c = (1 - fr) / (1 + fr), buf = new Float32Array(N); let l = 0; for (let i = 0; i < N; i++) { l += (R() * 2 - 1 - l) * bright; buf[i] = l; }
+    const f = 440 * 2 ** ((midi - 69) / 12), P = sr / f + .45, N = P - .1 | 0, fr = P - N, c = (1 - fr) / (1 + fr), buf = new Float32Array(N); let l = 0; for (let i = 0; i < N; i++) { l += (R() * 2 - 1 - l) * bright; buf[i] = l; }
     for (let i = N - 1, s = N * .13 | 0; i >= s; i--) buf[i] -= buf[i - s] * .8; // はじく位置
     let p = 0, x1 = 0, y1 = 0, g = Math.exp(-6.2 / (sec * f)); for (let i = 0; i < n; i++) { const q = (p + 1) % N, a = (buf[p] * .55 + buf[q] * .45) * g, y = c * a + x1 - c * y1; x1 = a; y1 = y; d[i] = buf[p]; buf[p] = y; p = q; }
   });
@@ -96,48 +96,90 @@ const SOUND = (() => {
 
   // ---------- BGM ----------
   const hz = m => 440 * 2 ** ((m - 69) / 12);
-  function flute(m, t, len, v) { // 尺八: 息の音と、あとからかかるゆらぎ
-    const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(), f = hz(m); o.type = 'sine'; o2.type = 'triangle'; for (const x of [o, o2]) { x.frequency.setValueAtTime(f * .955, t); x.frequency.exponentialRampToValueAtTime(f, t + .09); }
-    l.frequency.value = 5.1; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * .011, t + Math.min(len, .7)); l.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency); g2.gain.value = .3; o.connect(g); o2.connect(g2).connect(g);
-    const e = t + len; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .07); g.gain.setTargetAtTime(v * .7, t + .1, .3); g.gain.setTargetAtTime(0, e - .06, .06); g.connect(track.g); const w = ac.createGain(); w.gain.value = .5; g.connect(w); w.connect(track.wet);
-    const b = ac.createBufferSource(), q = ac.createBiquadFilter(), bg = ac.createGain(); b.buffer = wave('air', 1.2, d => { for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }); b.loop = true; q.type = 'bandpass'; q.frequency.value = f * 2; q.Q.value = 3; bg.gain.setValueAtTime(v * .5, t); bg.gain.setTargetAtTime(v * .1, t + .03, .07); bg.gain.setTargetAtTime(0, e - .06, .05); b.connect(q).connect(bg).connect(track.g);
-    for (const x of [o, o2, l, b]) { x.start(t); x.stop(e + .4); }
+  // フルート: ひと息ぶんの旋律を1本の息でつなげて吹く。強く吹くほど明るく、長い音にはあとからゆらぎがかかる
+  const tone = {}, reed = (k, a) => tone[k] ||= ac.createPeriodicWave(new Float32Array(a.length + 1), new Float32Array([0, ...a]));
+  function flute(notes, t0, q, v, grace) { // notes: [高さ, 始まる拍, 長さ(拍)]
+    const N = notes.map(([m, b, l]) => ({ m, t: t0 + b * q + r(0, .014), d: l * q })), z = N[N.length - 1], end = z.t + z.d;
+    const soft = ac.createOscillator(), full = ac.createOscillator(), sg = ac.createGain(), fg = ac.createGain(), amp = ac.createGain(), vib = ac.createOscillator(), vp = ac.createGain(), va = ac.createGain(), trem = ac.createGain(), lp = ac.createBiquadFilter();
+    soft.setPeriodicWave(reed('soft', [1, .17, .07, .018, .006])); full.setPeriodicWave(reed('full', [1, .5, .27, .12, .06, .03, .012])); sg.gain.value = .8; fg.gain.value = 0; amp.gain.value = 0; vib.frequency.value = r(4.5, 4.9); vp.gain.value = va.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = .3;
+    const air = ac.createBufferSource(), bp = ac.createBiquadFilter(), ag = ac.createGain(); air.buffer = wave('air', 2.7, d => { for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }); air.loop = true; bp.type = 'bandpass'; bp.Q.value = 1.6; ag.gain.value = 0;
+    vib.connect(vp); vp.connect(soft.detune); vp.connect(full.detune); vib.connect(va); va.connect(trem.gain); soft.connect(sg).connect(amp); full.connect(fg).connect(amp); amp.connect(trem).connect(lp); air.connect(bp).connect(ag).connect(trem);
+    lp.connect(track.g); const w = ac.createGain(); w.gain.value = .62; lp.connect(w).connect(track.wet);
+    N.forEach((n, i) => {
+      const f = hz(n.m), p = N[i - 1], long = n.d > .85, breath = !p || p.d > 2.2, a = v * (.78 + .3 * Math.max(0, Math.min(1, (n.m - 69) / 17))) * (n.d < .5 ? .86 : 1);
+      for (const o of [soft, full]) {
+        if (!p) { o.frequency.setValueAtTime(f * .982, n.t); o.frequency.setTargetAtTime(f, n.t, .035); }
+        else if (grace && long && n.m < p.m && i % 2) { o.frequency.setTargetAtTime(hz(n.m + 2), n.t - .01, .008); o.frequency.setTargetAtTime(f, n.t + .075, .014); } // 和笛のような小さな打ち指
+        else o.frequency.setTargetAtTime(f, n.t - .012, .016);
+      }
+      const g = amp.gain; if (p) g.setTargetAtTime(a * (breath ? .12 : p.m === n.m ? .35 : .66), n.t - (breath ? .2 : .045), breath ? .05 : .018);
+      g.setTargetAtTime(a * (long ? .84 : .95), n.t + .004, breath ? .06 : .032); if (long) { g.setTargetAtTime(a, n.t + .22, n.d * .22); g.setTargetAtTime(a * .72, n.t + n.d * .62, n.d * .22); }
+      fg.gain.setTargetAtTime(long ? .2 : .13, n.t, .05); if (long) { fg.gain.setTargetAtTime(.34, n.t + .25, n.d * .25); fg.gain.setTargetAtTime(.1, n.t + n.d * .6, n.d * .2); }
+      vp.gain.setTargetAtTime(0, n.t - .02, .03); va.gain.setTargetAtTime(0, n.t - .02, .03); if (long) { vp.gain.setTargetAtTime(9, n.t + .42, .35); va.gain.setTargetAtTime(.075, n.t + .36, .35); }
+      bp.frequency.setTargetAtTime(Math.min(5200, f * 3), n.t, .02); ag.gain.setTargetAtTime(a * (breath ? .16 : .08), n.t - .02, .02); ag.gain.setTargetAtTime(a * .035, n.t + .07, .07);
+    });
+    amp.gain.setTargetAtTime(0, end - .16, .13); ag.gain.setTargetAtTime(0, end - .16, .1); for (const x of [soft, full, vib, air]) { x.start(Math.max(ac.currentTime, t0 - .02)); x.stop(end + .9); }
   }
-  function pad(ms, t, len, v, type = 'triangle', cut = 900) { const g = ac.createGain(), q = ac.createBiquadFilter(); q.type = 'lowpass'; q.frequency.value = cut; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + len * .3); g.gain.linearRampToValueAtTime(0, t + len * 1.12); q.connect(g).connect(track.g); for (const m of ms) for (const c of [-5, 5]) { const o = ac.createOscillator(); o.type = type; o.frequency.value = hz(m); o.detune.value = c; o.connect(q); o.start(t); o.stop(t + len * 1.15); } }
-  const note = (m, t, v, br, wet = .2) => shot(pluck(m, 2.2, br), { v, at: t, to: track.g, wet: 0 }) && wet && shot(pluck(m, 2.2, br), { v: v * wet, at: t, to: track.wet });
-  const hit = (b, t, v) => shot(b, { v, at: t, to: track.g });
-  const _ = 0;
-  // 8小節の旋律(8分音符)。ヨナ抜き短音階でまとめる
-  const SONG = [[74, _, 76, 77, 81, _, _, _], [82, 81, 77, 76, 77, _, _, _], [74, 76, 77, 74, 70, _, 69, _], [69, _, 74, 76, 76, _, _, _], [81, _, 82, 81, 86, _, _, _], [82, 81, 77, _, 81, _, _, _], [77, 76, 74, 70, 74, _, 76, _], [76, _, 73, _, 74, _, _, _]];
-  const CHORD = [[50, 57, 62, 65], [46, 53, 58, 62], [43, 50, 58, 62], [45, 52, 57, 61], [50, 57, 62, 65], [53, 57, 60, 65], [43, 50, 58, 62], [45, 52, 57, 61]];
-  const FIRE = [[74, _, 74, 77, 76, _, 74, _], [81, _, 77, 81, 82, _, 81, _], [77, 76, 74, _, 70, 74, 77, _], [76, _, 77, 76, 73, _, 69, _], [86, _, 84, 86, 81, _, 77, _], [82, _, 81, 82, 77, _, 74, _], [70, 74, 77, 82, 81, _, 77, _], [76, 77, 76, 73, 74, _, _, _]];
-  // 最初の画面: 明るい五音音階で、ゆったりと
-  const HOME = [[81, _, 78, 76, 78, _, 74, _], [76, _, _, _, 71, 74, 76, _], [78, _, 81, 83, 81, _, 78, _], [76, _, _, _, _, _, _, _], [83, _, 81, 78, 81, _, _, _], [78, 76, 74, _, 78, _, 81, _], [83, _, 81, 78, 76, _, 78, _], [74, _, _, _, _, _, _, _]];
-  const SOFT = [[50, 57, 62, 66], [52, 59, 64, 67], [47, 54, 59, 66], [45, 52, 57, 64], [43, 50, 59, 62], [42, 50, 57, 62], [45, 52, 57, 61], [50, 57, 62, 66]];
-  const TRACKS = {
-    home: { bpm: 74, bar(n, t, q) {
-      const c = SOFT[n % 8], m = HOME[n % 8], e = q / 2, turn = (n / 8 | 0) % 4; pad(c, t, q * 4, .03); note(c[0], t, .4, .22, .2);
-      [0, 1, 2, 3, 2, 3, 1, 2].forEach((i, k) => note(c[i] + 12, t + k * e + r(0, .014), k % 4 ? .15 : .22, .38, .3));
-      if (n > 3 || turn) m.forEach((x, k) => { if (!x) return; let len = 1; while (k + len < 8 && !m[k + len]) len++; if (turn % 2) flute(x, t + k * e, len * e, .12); else { note(x, t + k * e, .32, .55, .45); if (len > 2) note(x + 12, t + (k + 1) * e, .1, .5, .5); } });
-      if (n % 4 === 0) { hit(MAKE.rin(), t, .07); hit(MAKE.taiko(0), t, .16); } if (turn > 1) { hit(MAKE.taiko(1), t + q * 2, .1); hit(MAKE.rim(1), t + q * 3, .06); } if (n % 8 === 7) [74, 76, 78, 81, 83, 86, 88, 90].forEach((x, i) => note(x, t + q * 2 + i * q / 8, .12 + i * .012, .6, .5));
-    } },
-    play: { bpm: 88, bar(n, t, q) {
-      const c = CHORD[n % 8], turn = (n / 8 | 0) % 4, m = SONG[n % 8], e = q / 2; pad(c.slice(1), t, q * 4, .035);
-      [0, 2, 3, 1, 2, 3, 2, 1].forEach((i, k) => R() < .93 && note(c[i] + (k > 2 && i === 0 ? 12 : 0) + 12, t + k * e + r(0, .012), k % 4 ? .19 : .26, .4)); note(c[0], t, .42, .25, .1); note(c[0], t + q * 2.5, .25, .25, .1);
-      m.forEach((x, k) => { if (!x) return; let len = 1; while (k + len < 8 && !m[k + len]) len++; if (turn % 2) flute(x, t + k * e, len * e, .15); else if (turn === 2 || n % 8 > 3) { note(x + 12, t + k * e, .3, .6, .4); } });
-      hit(MAKE.taiko(1), t, .26); if (n % 2) { hit(MAKE.taiko(1), t + q * 3, .16); hit(MAKE.taiko(1), t + q * 3.5, .2); } for (const k of [1, 3]) hit(MAKE.rim(k), t + q * k, .1); if (n % 8 === 7) hit(MAKE.rin(), t + q * 2, .1);
-    } },
-    riichi: { bpm: 146, bar(n, t, q) {
-      const c = CHORD[n % 8], s = q / 4, e = q / 2, m = FIRE[n % 8], full = n > 3; pad(c.slice(1), t, q * 4, .03, 'sawtooth', 700);
-      'x..x..x.x..xx.xx'.split('').forEach((x, i) => x === 'x' && hit(MAKE.taiko(i % 3 ? 1 : 0), t + i * s, i % 8 ? .3 : .55)); if (n % 4 === 0) hit(MAKE.odaiko(), t, .6); if (n % 4 === 3) [12, 13, 14, 15].forEach(i => hit(MAKE.taiko(1), t + i * s, .25 + (i - 12) * .08)); for (let k = 0; k < 8; k++) hit(MAKE.rim(k % 4), t + k * e, k % 2 ? .13 : .07);
-      const L = [c[0], c[0], c[1], c[0], c[2], c[0], c[1], c[0]]; for (let i = 0; i < 16; i++) note(L[i % 8] + (i % 16 > 7 && i % 2 ? 12 : 0), t + i * s, i % 4 ? .19 : .33, .7, .05);
-      m.forEach((x, k) => { if (!x) return; note(x, t + k * e, .4, .85, .3); if (full) note(x + 12, t + k * e + .01, .25, .7, .3); if (n % 16 > 7) { let len = 1; while (k + len < 8 && !m[k + len]) len++; flute(x + (n % 8 < 4 ? 0 : 12), t + k * e, len * e, .1); } });
-    } },
+  // 伴奏: やわらかい和音のもや、低い支え、指の腹ではじく弦
+  function pad(ms, t, len, v, cut = 620) { const g = ac.createGain(), q = ac.createBiquadFilter(), w = ac.createGain(); q.type = 'lowpass'; q.Q.value = .2; q.frequency.setValueAtTime(cut * .7, t); q.frequency.linearRampToValueAtTime(cut, t + len * .5); q.frequency.linearRampToValueAtTime(cut * .7, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + len * .36); g.gain.setValueAtTime(v, t + len * .8); g.gain.linearRampToValueAtTime(0, t + len * 1.3); w.gain.value = .6; q.connect(g).connect(track.g); g.connect(w).connect(track.wet); ms.forEach((m, i) => { const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m); o.detune.value = i % 2 ? 4 : -4; o.connect(q); o.start(t); o.stop(t + len * 1.32); }); }
+  function bass(m, t, len, v) { const o = ac.createOscillator(), g = ac.createGain(); o.setPeriodicWave(reed('bass', [1, .22, .08, .02])); o.frequency.value = hz(m); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .05); g.gain.setTargetAtTime(v * .45, t + .06, len * .3); g.gain.setTargetAtTime(0, t + len * .86, .12); o.connect(g).connect(track.g); o.start(t); o.stop(t + len + .7); }
+  const note = (m, t, v, wet = .5, br = .2) => { const b = pluck(m, 3.2, br); shot(b, { v, at: t, to: track.g }); shot(b, { v: v * wet, at: t, to: track.wet }); };
+  const hit = (b, t, v) => { shot(b, { v, at: t, to: track.g }); shot(b, { v: v * .5, at: t, to: track.wet }); };
+  // 旋律は [高さ, 拍数, ...] で4拍×8小節。0 は息つぎ。和音は [低音, 弦と和音の4音]
+  const SONGS = {
+    // 最初の画面: 低音が一段ずつ降りていく、明るく静かな曲
+    home: {
+      bpm: 62, form: '-ABCB', intro: 4, v: .2,
+      A: [[78, 3, 76, .5, 74, .5, 76, 3, 69, 1, 74, 1.5, 76, .5, 78, 2, 76, 3, 0, 1, 83, 2, 81, 1, 78, 1, 81, 2.5, 78, .5, 74, 1, 76, 1.5, 78, .5, 79, 1, 78, 1, 76, 3, 0, 1],
+        [[50, 57, 62, 64, 66], [49, 57, 61, 64, 69], [47, 57, 62, 66, 69], [45, 57, 61, 64, 66], [43, 55, 59, 62, 66], [42, 57, 62, 64, 69], [40, 55, 59, 62, 66], [45, 55, 59, 62, 64]]],
+      B: [[78, 3, 76, .5, 74, .5, 76, 3, 69, 1, 74, 1.5, 76, .5, 78, 2, 76, 3, 0, 1, 83, 2, 81, 1, 78, 1, 81, 2, 86, 2, 83, 1, 81, 1, 78, 1, 76, 1, 74, 3, 0, 1],
+        [[50, 57, 62, 64, 66], [49, 57, 61, 64, 69], [47, 57, 62, 66, 69], [45, 57, 61, 64, 66], [43, 55, 59, 62, 66], [42, 57, 62, 64, 69], [40, 55, 59, 62, 67], [38, 57, 62, 64, 66]]],
+      C: [[71, 1, 74, 1, 78, 2, 76, 3, 73, 1, 81, 2, 76, 1, 78, 1, 74, 3, 0, 1, 71, 1, 76, 1, 79, 2, 78, 2, 81, 2, 83, 2.5, 81, .5, 78, 1, 81, 3, 0, 1],
+        [[43, 55, 59, 62, 66], [45, 57, 61, 64, 69], [42, 57, 61, 64, 66], [47, 57, 62, 66, 69], [40, 55, 59, 62, 67], [42, 57, 61, 64, 69], [43, 55, 59, 62, 66], [45, 57, 62, 64, 69]]],
+    },
+    // 対局: 月夜のような短調。考えるじゃまをしない、すき間の多い曲
+    play: {
+      bpm: 66, form: '-ABCB', intro: 4, v: .18, grace: true, pulse: true,
+      A: [[81, 3, 79, .5, 77, .5, 79, 3, 72, 1, 74, 1.5, 77, .5, 81, 2, 79, 1, 77, 2, 0, 1, 82, 2, 81, 1, 79, 1, 81, 2, 77, 1, 74, 1, 77, 1.5, 79, .5, 77, 1, 74, 1, 76, 3, 0, 1],
+        [[50, 57, 62, 64, 65], [48, 55, 60, 64, 67], [46, 57, 62, 65, 69], [45, 57, 60, 65, 67], [43, 55, 58, 62, 65], [41, 57, 62, 65, 69], [46, 57, 62, 65, 69], [45, 55, 60, 64, 67]]],
+      B: [[81, 3, 79, .5, 77, .5, 79, 3, 72, 1, 74, 1.5, 77, .5, 81, 2, 79, 1, 77, 2, 0, 1, 82, 2, 81, 1, 79, 1, 81, 2, 86, 2, 79, 1.5, 77, .5, 76, 2, 74, 3, 0, 1],
+        [[50, 57, 62, 64, 65], [48, 55, 60, 64, 67], [46, 57, 62, 65, 69], [45, 57, 60, 65, 67], [43, 55, 58, 62, 65], [41, 57, 62, 65, 69], [48, 55, 60, 64, 67], [50, 57, 62, 64, 65]]],
+      C: [[72, 1, 77, 1, 81, 2, 79, 3, 76, 1, 77, 1, 81, 1, 84, 2, 81, 3, 0, 1, 82, 1.5, 81, .5, 79, 2, 79, 1, 76, 3, 74, 1, 77, 1, 81, 2, 79, 3, 0, 1],
+        [[41, 57, 60, 64, 67], [40, 55, 60, 64, 67], [50, 57, 60, 65, 69], [46, 57, 62, 65, 69], [43, 55, 58, 62, 65], [45, 55, 60, 64, 67], [46, 57, 62, 65, 69], [48, 55, 60, 62, 67]]],
+    },
+    // リーチ中: 同じ調のまま、遠い太鼓の鼓動で静かに張りつめる
+    riichi: {
+      bpm: 84, form: 'AB', intro: 0, v: .19, grace: true, beat: true,
+      A: [[74, 1.5, 76, .5, 77, 2, 81, 3, 77, 1, 82, 1.5, 81, .5, 77, 2, 79, 3, 0, 1, 82, 1, 81, 1, 79, 1, 77, 1, 81, 2, 86, 2, 82, 1.5, 81, .5, 77, 1, 74, 1, 76, 3, 0, 1],
+        [[50, 57, 62, 65, 69], [48, 57, 62, 65, 69], [46, 58, 62, 65, 69], [48, 55, 60, 64, 67], [43, 55, 58, 62, 65], [41, 57, 62, 65, 69], [46, 57, 62, 65, 69], [45, 57, 62, 64, 69]]],
+      B: [[86, 3, 84, 1, 81, 3, 77, 1, 82, 1.5, 81, .5, 79, 2, 81, 3, 0, 1, 77, 1, 79, 1, 81, 1, 82, 1, 81, 2, 77, 2, 79, 1.5, 77, .5, 76, 1, 73, 1, 74, 3, 0, 1],
+        [[50, 57, 62, 65, 69], [48, 57, 62, 65, 69], [43, 55, 58, 62, 65], [45, 57, 60, 64, 69], [46, 57, 62, 65, 69], [41, 57, 62, 65, 69], [45, 57, 61, 64, 67], [50, 57, 62, 65, 69]]],
+    },
   };
+  // 息つぎで区切り、フレーズごとに「何小節目の何拍から」を求める
+  const phrases = a => { const out = []; let b = 0, p = null; for (let i = 0; i < a.length; i += 2) { const [m, l] = [a[i], a[i + 1]]; if (!m) p = null; else { if (!p) out.push(p = { bar: b / 4 | 0, at: b % 4, b, n: [] }); p.n.push([m, b - p.b, l]); } b += l; } return out; };
+  const TRACKS = {};
+  for (const [k, S] of Object.entries(SONGS)) {
+    const P = {}, len = x => x === '-' ? S.intro : 8, total = [...S.form].reduce((a, x) => a + len(x), 0); for (const x of new Set(S.form.replace('-', ''))) P[x] = phrases(S[x][0]);
+    TRACKS[k] = { bpm: S.bpm, total, P, bar(n, t, q) {
+      let i = n % total, x = 0; while (i >= len(S.form[x])) i -= len(S.form[x++]); const sec = S.form[x], solo = sec === '-', C = S[solo ? 'A' : sec][1], c = C[solo ? i + 4 : i], up = c.slice(1), e = q / 2, last = i === len(sec) - 1, air = solo && n < 2;
+      pad(up, t, q * 4, S.beat ? .02 : .024, S.beat ? 520 : 620); if (!air) bass(c[0], t, q * 4, .13);
+      // 分散和音。小節の頭を少し置き、残りはそっと
+      const seq = S.beat ? [0, 2, 3, 2, 4, 2, 3, 2] : [[0, 1, 2, 3, 4, 3, 2, 3], [0, 2, 3, 4, 3, 2, 1, 2]][i % 2]; seq.forEach((y, b) => { if (S.pulse && (b === 1 || b === 5) || last && b > 5) return; note(c[y] + (y ? 0 : 12), t + b * e + r(0, .018), (b ? b % 2 ? .1 : .13 : .17) * r(.88, 1.06)); });
+      if (solo) [[81, 0], [78, 1.5], [76, 2]].forEach(([m, b], h) => i % 2 === 0 && note(k === 'play' ? [81, 77, 74][h] : m, t + b * q, .11, .9, .3)); // 前奏は弦だけでそっと
+      else for (const p of P[sec]) if (p.bar === i) flute(p.n, t + p.at * q, q, S.v, S.grace);
+      if (last && !S.beat) up.forEach((m, h) => note(m + 12, t + q * (3 + h * .22), .07 + h * .008, .9, .3)); if (i === 0 && !S.beat) hit(MAKE.rin(), t, .028);
+      if (S.pulse && !solo && i % 2 === 0) hit(MAKE.odaiko(), t, .07); if (S.beat) { hit(MAKE.odaiko(), t, .2); hit(MAKE.odaiko(), t + e, .1); hit(MAKE.taiko(1), t + q * 2, .08); if (last) [3, 3.5].forEach((b, h) => hit(MAKE.taiko(1), t + b * q, .07 + h * .03)); }
+    } };
+  }
   function bgm(name) { want = name; if (!name) return fade(); if (!on.bgm || !unlocked || !start() || track?.name === name) return; fade(); const g = ac.createGain(), wet = ac.createGain(), wg = ac.createGain(); g.gain.value = 1; wet.connect(hall2()); g.connect(music); track = { name, g, wet, n: 0, t: ac.currentTime + .12 }; clearInterval(timer); timer = setInterval(tick, 110); tick(); }
-  let h2 = null; function hall2() { if (h2) return h2; h2 = ac.createConvolver(); h2.buffer = hall.buffer; const g = ac.createGain(); g.gain.value = 1.1; h2.connect(g).connect(music); return h2; }
-  function fade() { clearInterval(timer); if (!track) return; const o = track; track = null; o.g.gain.setTargetAtTime(0, ac.currentTime, .16); o.wet.gain.setTargetAtTime(0, ac.currentTime, .1); setTimeout(() => { o.g.disconnect(); o.wet.disconnect(); }, 1600); }
-  function tick() { if (!track || ac.state !== 'running') return; const T = TRACKS[track.name], q = 60 / T.bpm; if (track.t < ac.currentTime - .3) track.t = ac.currentTime + .08; while (track && track.t < ac.currentTime + .7) { try { T.bar(track.n++, track.t, q); } catch (e) { err = track?.name + e; } track.t += q * 4; } }
+  // BGM用の響き: 高い音から先に消える、長くなめらかな残響
+  let h2 = null; function hall2() {
+    if (h2) return h2; const sr = ac.sampleRate, n = sr * 3.2 | 0, b = ac.createBuffer(2, n, sr), pre = sr * .028 | 0; for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0, h = 0; for (let i = pre; i < n; i++) { const t = (i - pre) / sr, k = .5 * Math.exp(-t * 1.1) + .06; l += (R() * 2 - 1 - l) * k; h += (l - h) * .012; d[i] = (l - h) * Math.exp(-t * 1.9) * Math.min(1, t / .04) * Math.min(1, (n - i) / 4000); } }
+    h2 = ac.createConvolver(); h2.buffer = b; const g = ac.createGain(); g.gain.value = .8; h2.connect(g).connect(music); return h2;
+  }
+  function fade() { clearInterval(timer); if (!track) return; const o = track; track = null; o.g.gain.setTargetAtTime(0, ac.currentTime, .4); o.wet.gain.setTargetAtTime(0, ac.currentTime, .3); setTimeout(() => { o.g.disconnect(); o.wet.disconnect(); }, 3500); }
+  function tick() { if (!track || ac.state !== 'running') return; const T = TRACKS[track.name], q = 60 / T.bpm; if (track.t < ac.currentTime - .3) track.t = ac.currentTime + .08; while (track && track.t < ac.currentTime + 1.1) { try { T.bar(track.n++, track.t, q); } catch (e) { err = track?.name + e; } track.t += q * 4; } }
 
   // ---------- 声 ----------
   const VOICE = [{ pitch: 1.05, rate: 1.12, like: /Otoya|Keita|Nanami|Google/i }, { pitch: 1.45, rate: 1.15, like: /Nanami|Kyoko|O-ren|Haruka|Ayumi/i }, { pitch: .45, rate: .98, like: /Hattori|Keita|Otoya|Ichiro/i }, { pitch: 1.85, rate: 1.28, like: /Kyoko|Ayumi|Google|Haruka/i }];
@@ -157,5 +199,5 @@ const SOUND = (() => {
   function unlock() { if (!start()) return; if (!unlocked) { unlocked = true; try { if (synth && on.voice) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ja-JP'; synth.speak(u); } } catch { } } if (want && !track) bgm(want); }
   for (const e of ['pointerup', 'touchend', 'keydown']) document.addEventListener(e, unlock, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { ac.suspend().catch(() => { }); hush(); } else ac.resume().catch(() => { }); });
-  return { play, bgm, say, hush, set(o) { on = { ...on, ...o }; levels(); if (!on.bgm) { const w = want; fade(); want = w; } else if (want && !track && unlocked) bgm(want); if (!on.voice) hush(); }, get names() { return Object.keys(FX); }, get state() { return { err, ac: ac?.state, track: track?.name, bars: track?.n, on, voices: voices().length }; }, _: { MAKE, pluck, start, TRACKS } };
+  return { play, bgm, say, hush, set(o) { on = { ...on, ...o }; levels(); if (!on.bgm) { const w = want; fade(); want = w; } else if (want && !track && unlocked) bgm(want); if (!on.voice) hush(); }, get names() { return Object.keys(FX); }, get state() { return { err, ac: ac?.state, track: track?.name, bars: track?.n, on, voices: voices().length }; }, _: { MAKE, pluck, start, TRACKS, SONGS, get track() { return track; } } };
 })();
